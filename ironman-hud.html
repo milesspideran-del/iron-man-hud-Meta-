@@ -1126,6 +1126,22 @@ function drawGaugeCluster(ctx, canvas, t) {
   drawCircularGauge(ctx, W * 0.7, H * 0.72, 35, telemetry.shields, 'DEF', '#dd88ff', t);
 }
 
+// ─── SCORE DISPLAY ─────────────────────────────────────
+function drawScorePanel(ctx, canvas, t) {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  // No background — floating text
+  ctx.fillStyle = '#00d4ff';
+  ctx.shadowColor = '#00d4ff';
+  ctx.shadowBlur = 12;
+  ctx.font = 'bold 42px "Share Tech Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('SCORE  ' + playerScore.toString().padStart(5, '0'), W / 2, H / 2);
+  ctx.shadowBlur = 0;
+}
+
 // ─── COMPASS STRIP (3D HUD PANEL) ──────────────────────
 function drawCompassStrip(ctx, canvas, t) {
   const W = canvas.width, H = canvas.height;
@@ -1217,14 +1233,6 @@ function drawCompassStrip(ctx, canvas, t) {
   ctx.textAlign = 'center';
   ctx.fillText(Math.round(headingDeg).toString().padStart(3, '0') + '\u00B0', stripCX, stripY + 34);
 
-  // ── Score counter above compass center ──
-  ctx.fillStyle = '#00d4ff';
-  ctx.shadowColor = '#00d4ff';
-  ctx.shadowBlur = 8;
-  ctx.font = 'bold 22px "Share Tech Mono", monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText('SCORE ' + playerScore.toString().padStart(5, '0'), stripCX, stripY - 44);
-  ctx.shadowBlur = 0;
 
   // ── Threat markers (always visible, clamped to edges) ──
   telemetry.threats.forEach((threat, i) => {
@@ -1484,6 +1492,11 @@ function initScene() {
   const compassY = bottomBarY + 0.06 / 2 + compassH / 2 + 0.005;
   const compassPanel = makeCurvedPanel(1400, 100, drawCompassStrip, [0, compassY, BASE_Z], 1.6 * 1.1, compassH, CURVE_R, 48);
   hudGroup.add(compassPanel);
+
+  // Score display — floating above compass (~25px equivalent gap)
+  const scoreY = compassY + compassH / 2 + 0.035;
+  const scorePanel = makeFlatPanel(400, 60, drawScorePanel, [0, scoreY, BASE_Z + 0.01], 0.35, 0.04);
+  hudGroup.add(scorePanel);
 
   // ── 4 panels at edges forming a rectangle around the FOV ──
   // Shrink to 60% of previous sizes, more transparent
