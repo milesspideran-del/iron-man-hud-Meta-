@@ -1482,8 +1482,8 @@ function initScene() {
   const topBar = makeCurvedPanel(1200, 64, drawTopBar, [0, topBarY, BASE_Z], 1.6, 0.07, CURVE_R, 48);
   hudGroup.add(topBar);
 
-  // ── Bottom bar — moved down 15% from original ──
-  const bottomBarY = -0.35 * 1.15;
+  // ── Bottom bar — pushed down significantly ──
+  const bottomBarY = -0.56;
   const bottomBar = makeCurvedPanel(1200, 56, drawBottomBar, [0, bottomBarY, BASE_Z], 1.6, 0.06, CURVE_R, 48);
   hudGroup.add(bottomBar);
 
@@ -1506,9 +1506,9 @@ function initScene() {
   const panelGap = 0.012;
   const panelZ = BASE_Z + 0.02;
 
-  // Position at the edges of the horizontal bars
-  const edgeX = 0.78; // at the ends of the 1.6-wide bars
-  const edgeRot = 0.22;
+  // Outer edges aligned with the 1.6-wide bar edges (±0.8)
+  const edgeX = 0.8 - panelW / 2; // ~0.705
+  const edgeRot = 0.15;
 
   // Vertical space between bars
   const barTopBottom = topBarY - 0.07 / 2;
