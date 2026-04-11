@@ -98,7 +98,7 @@ const CYAN_DIM = '#00d4ff';
 const RED = '#ff3344';
 const GREEN = '#00ff88';
 const ORANGE = '#ff8844';
-const BG = 'rgba(0,6,18,0.82)';
+const BG = 'rgba(0,6,18,0.55)';
 
 // ─── LOCK-ON / MISSILE STATE ───────────────────────────
 let lockTarget = null;       // index into telemetry.threats
@@ -120,6 +120,7 @@ const MISSILE_FLIGHT = 0.75; // seconds for missile travel
 const EXPLOSION_DUR = 0.6;   // seconds for explosion effect
 const COOLDOWN_DUR = 1.0;    // seconds before next lock
 const LOCK_CONE_DEG = 5;     // degree cone for aim detection
+let playerScore = 0;         // 100 pts per kill
 
 // Simulated telemetry
 const telemetry = {
@@ -1130,8 +1131,8 @@ function drawCompassStrip(ctx, canvas, t) {
   const W = canvas.width, H = canvas.height;
   ctx.clearRect(0, 0, W, H);
 
-  // Subtle background
-  ctx.fillStyle = 'rgba(0,6,18,0.6)';
+  // Subtle background (20% more transparent)
+  ctx.fillStyle = 'rgba(0,6,18,0.4)';
   ctx.fillRect(0, 0, W, H);
 
   const margin = W * 0.05;
@@ -1175,9 +1176,9 @@ function drawCompassStrip(ctx, canvas, t) {
     const isMajor = deg % 15 === 0;
     const isCardinal = cardinals.find(c => c.deg === deg);
 
-    const tickH = isCardinal ? 12 : isMajor ? 8 : 4;
+    const tickH = isCardinal ? 16 : isMajor ? 10 : 5;
     ctx.strokeStyle = isCardinal ? '#00d4ff99' : isMajor ? '#00d4ff55' : '#00d4ff22';
-    ctx.lineWidth = isCardinal ? 2 : 1;
+    ctx.lineWidth = isCardinal ? 2.5 : 1;
     ctx.beginPath();
     ctx.moveTo(px, stripY - tickH);
     ctx.lineTo(px, stripY + 2);
@@ -1185,36 +1186,45 @@ function drawCompassStrip(ctx, canvas, t) {
 
     if (isMajor && !isCardinal) {
       ctx.fillStyle = '#00d4ff44';
-      ctx.font = '14px "Share Tech Mono", monospace';
+      ctx.font = '18px "Share Tech Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(deg.toString(), px, stripY - tickH - 4);
+      ctx.fillText(deg.toString(), px, stripY - tickH - 5);
     }
 
     if (isCardinal) {
       ctx.fillStyle = isCardinal.label === 'N' ? '#ff5566' :
                       isCardinal.label === 'S' ? '#00d4ff' : '#00d4ff99';
       ctx.font = isCardinal.label.length === 1
-        ? 'bold 18px "Share Tech Mono", monospace'
-        : '14px "Share Tech Mono", monospace';
+        ? 'bold 24px "Share Tech Mono", monospace'
+        : '18px "Share Tech Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(isCardinal.label, px, stripY - tickH - 5);
+      ctx.fillText(isCardinal.label, px, stripY - tickH - 6);
     }
   }
 
   // Center marker (triangle pointing up at the strip)
   ctx.fillStyle = '#00d4ff';
   ctx.beginPath();
-  ctx.moveTo(stripCX, stripY + 4);
-  ctx.lineTo(stripCX - 6, stripY + 14);
-  ctx.lineTo(stripCX + 6, stripY + 14);
+  ctx.moveTo(stripCX, stripY + 5);
+  ctx.lineTo(stripCX - 8, stripY + 18);
+  ctx.lineTo(stripCX + 8, stripY + 18);
   ctx.closePath();
   ctx.fill();
 
   // Heading readout
   ctx.fillStyle = '#00d4ffbb';
-  ctx.font = '16px "Share Tech Mono", monospace';
+  ctx.font = 'bold 20px "Share Tech Mono", monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(Math.round(headingDeg).toString().padStart(3, '0') + '\u00B0', stripCX, stripY + 28);
+  ctx.fillText(Math.round(headingDeg).toString().padStart(3, '0') + '\u00B0', stripCX, stripY + 34);
+
+  // ── Score counter above compass center ──
+  ctx.fillStyle = '#00d4ff';
+  ctx.shadowColor = '#00d4ff';
+  ctx.shadowBlur = 8;
+  ctx.font = 'bold 22px "Share Tech Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('SCORE ' + playerScore.toString().padStart(5, '0'), stripCX, stripY - 44);
+  ctx.shadowBlur = 0;
 
   // ── Threat markers (always visible, clamped to edges) ──
   telemetry.threats.forEach((threat, i) => {
@@ -1288,10 +1298,10 @@ function drawCompassStrip(ctx, canvas, t) {
     // Label
     ctx.globalAlpha = alpha * 0.9;
     ctx.fillStyle = color;
-    ctx.font = '13px "Share Tech Mono", monospace';
+    ctx.font = 'bold 16px "Share Tech Mono", monospace';
     ctx.textAlign = 'center';
     const labelX = isOnStrip ? px : (offset < 0 ? stripLeft + 8 : stripRight - 8);
-    ctx.fillText(threat.label, labelX, stripY - 30);
+    ctx.fillText(threat.label, labelX, stripY - 34);
     ctx.restore();
   });
 
@@ -1456,77 +1466,81 @@ function initScene() {
   hudGroup = new THREE.Group();
   hudGroup.renderOrder = 10;
 
-  const CURVE_R = 2.2; // radius for curved panels
+  const CURVE_R = 2.2;
+  const BASE_Z = -1.85 * 1.05; // push back 5% in Z
 
-  // Panel sizes at 75% of original
-  // Systems/Radar: 0.42*0.75=0.315 w, 0.52*0.75=0.39 h
-  // Bio/Comms:     0.315 w (match below), 0.42*0.75=0.315 h
-  const sideW = 0.315, sideH = 0.39;
-  const topW = 0.315, topH = 0.315;
-  const stackGap = 0.02;
-
-  // Vertical layout: stack bio/comms on top of systems/radar
-  // Bottom panel center, top panel center
-  const stackTotal = sideH + stackGap + topH;
-  const stackCenterY = 0.04; // vertical center of entire stack
-  const bottomY = stackCenterY - stackTotal / 2 + sideH / 2;   // -0.1225
-  const topY = stackCenterY + stackTotal / 2 - topH / 2;       // 0.2025
-
-  // Shared x position and curve angle for each side
-  const sideX = 0.88, sideZ = -1.55, sideRot = 0.25;
-
-  // Left: Systems (bottom) + Bio (top)
-  const leftPanel = makeCurvedPanel(320, 500, drawLeftPanel, [-sideX, bottomY, sideZ], sideW, sideH, CURVE_R, 24);
-  leftPanel.rotation.y = sideRot;
-  hudGroup.add(leftPanel);
-
-  const bioPanel = makeCurvedPanel(200, 380, drawBioPanel, [-sideX, topY, sideZ], topW, topH, CURVE_R, 16);
-  bioPanel.rotation.y = sideRot;
-  hudGroup.add(bioPanel);
-
-  // Right: Radar (bottom) + Comms (top)
-  const rightPanel = makeCurvedPanel(320, 500, drawRightPanel, [sideX, bottomY, sideZ], sideW, sideH, CURVE_R, 24);
-  rightPanel.rotation.y = -sideRot;
-  hudGroup.add(rightPanel);
-
-  const commsPanel = makeCurvedPanel(200, 380, drawCommsPanel, [sideX, topY, sideZ], topW, topH, CURVE_R, 16);
-  commsPanel.rotation.y = -sideRot;
-  hudGroup.add(commsPanel);
-
-  // Top bar — aligned with top edge of upper panels
-  const topBarY = topY + topH / 2 + 0.07 / 2 + 0.005;
-  const topBar = makeCurvedPanel(1200, 64, drawTopBar, [0, topBarY, -1.85], 1.6, 0.07, CURVE_R, 48);
+  // ── Top bar — moved down 7% from original ──
+  const topBarY = 0.42 * 0.93;
+  const topBar = makeCurvedPanel(1200, 64, drawTopBar, [0, topBarY, BASE_Z], 1.6, 0.07, CURVE_R, 48);
   hudGroup.add(topBar);
 
-  // Compass strip — sits between bottom bar and the main panels
-  const compassY = bottomY - sideH / 2 - 0.005;
-  const compassPanel = makeCurvedPanel(1200, 80, drawCompassStrip, [0, compassY, -1.85], 1.6, 0.055, CURVE_R, 48);
-  hudGroup.add(compassPanel);
-
-  // Bottom bar — aligned below compass strip
-  const bottomBarY = compassY - 0.055 / 2 - 0.06 / 2 - 0.003;
-  const bottomBar = makeCurvedPanel(1200, 56, drawBottomBar, [0, bottomBarY, -1.85], 1.6, 0.06, CURVE_R, 48);
+  // ── Bottom bar — moved down 15% from original ──
+  const bottomBarY = -0.35 * 1.15;
+  const bottomBar = makeCurvedPanel(1200, 56, drawBottomBar, [0, bottomBarY, BASE_Z], 1.6, 0.06, CURVE_R, 48);
   hudGroup.add(bottomBar);
 
-  // Center reticle (flat, 2x size)
-  const reticle = makeFlatPanel(512, 512, drawReticle, [0, 0.04, -2.0], 0.84, 0.84);
+  // ── Compass strip — 20% bigger, just above bottom bar ──
+  const compassH = 0.055 * 1.2;
+  const compassY = bottomBarY + 0.06 / 2 + compassH / 2 + 0.005;
+  const compassPanel = makeCurvedPanel(1400, 100, drawCompassStrip, [0, compassY, BASE_Z], 1.6 * 1.1, compassH, CURVE_R, 48);
+  hudGroup.add(compassPanel);
+
+  // ── 4 panels at edges forming a rectangle around the FOV ──
+  // Shrink to 60% of previous sizes, more transparent
+  const panelW = 0.315 * 0.6;   // 0.189
+  const panelH1 = 0.39 * 0.6;   // 0.234 (systems, radar)
+  const panelH2 = 0.315 * 0.6;  // 0.189 (bio, comms)
+  const panelGap = 0.012;
+  const panelZ = BASE_Z + 0.02;
+
+  // Position at the edges of the horizontal bars
+  const edgeX = 0.78; // at the ends of the 1.6-wide bars
+  const edgeRot = 0.22;
+
+  // Vertical space between bars
+  const barTopBottom = topBarY - 0.07 / 2;
+  const compassTopEdge = compassY + compassH / 2;
+  const stackTotal = panelH1 + panelGap + panelH2;
+  const stackCenter = (barTopBottom + compassTopEdge) / 2;
+  const stackBottomY = stackCenter - stackTotal / 2 + panelH1 / 2;
+  const stackTopY = stackCenter + stackTotal / 2 - panelH2 / 2;
+
+  // Left edge: Bio on top, Systems on bottom
+  const leftPanel = makeCurvedPanel(320, 500, drawLeftPanel, [-edgeX, stackBottomY, panelZ], panelW, panelH1, CURVE_R, 16);
+  leftPanel.rotation.y = edgeRot;
+  hudGroup.add(leftPanel);
+
+  const bioPanel = makeCurvedPanel(200, 380, drawBioPanel, [-edgeX, stackTopY, panelZ], panelW, panelH2, CURVE_R, 16);
+  bioPanel.rotation.y = edgeRot;
+  hudGroup.add(bioPanel);
+
+  // Right edge: Comms on top, Radar on bottom
+  const rightPanel = makeCurvedPanel(320, 500, drawRightPanel, [edgeX, stackBottomY, panelZ], panelW, panelH1, CURVE_R, 16);
+  rightPanel.rotation.y = -edgeRot;
+  hudGroup.add(rightPanel);
+
+  const commsPanel = makeCurvedPanel(200, 380, drawCommsPanel, [edgeX, stackTopY, panelZ], panelW, panelH2, CURVE_R, 16);
+  commsPanel.rotation.y = -edgeRot;
+  hudGroup.add(commsPanel);
+
+  // ── Center reticle ──
+  const reticle = makeFlatPanel(512, 512, drawReticle, [0, 0.04, BASE_Z - 0.15], 0.84, 0.84);
   hudGroup.add(reticle);
 
-  // World map (upper left, between reticle and left stack)
-  const worldMap = makeCurvedPanel(240, 140, drawWorldMap, [-0.5, topBarY - 0.01, -1.78], 0.26, 0.12, CURVE_R, 16);
-  worldMap.rotation.y = 0.1;
+  // ── World map (upper left) ──
+  const worldMap = makeCurvedPanel(240, 140, drawWorldMap, [-0.28, topBarY - 0.01, BASE_Z + 0.03], 0.2, 0.1, CURVE_R, 16);
+  worldMap.rotation.y = 0.05;
   hudGroup.add(worldMap);
 
-  // Gauge cluster (upper right, between reticle and right stack)
-  const gauges = makeFlatPanel(200, 200, drawGaugeCluster, [0.5, topBarY - 0.02, -1.78], 0.2, 0.18);
-  gauges.rotation.y = -0.1;
+  // ── Gauge cluster (upper right) ──
+  const gauges = makeFlatPanel(200, 200, drawGaugeCluster, [0.28, topBarY - 0.02, BASE_Z + 0.03], 0.16, 0.14);
+  gauges.rotation.y = -0.05;
   hudGroup.add(gauges);
 
-  // Scale HUD per mode
+  // ── Scale HUD per mode ──
   if (isVRMode) {
-    // Move 25% closer (scale Z positions) and scale up 15%
     hudGroup.scale.setScalar(1.15);
-    hudGroup.position.z = 0.25 * 1.85; // pull forward 25% of the ~1.85 base Z
+    hudGroup.position.z = 0.25 * 1.85;
   } else {
     hudGroup.scale.setScalar(0.6);
   }
@@ -1836,6 +1850,7 @@ function detonateMissile() {
   scene.add(burst);
   explosionObjs.push(burst);
 
+  playerScore += 100;
   hudMessage = 'TARGET DESTROYED';
   hudMessageTimer = 0;
   lockState = 'cooldown';
