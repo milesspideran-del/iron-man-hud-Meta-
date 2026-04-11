@@ -1,0 +1,1910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IRON MAN — Tactical HUD</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #000; overflow: hidden; font-family: 'Share Tech Mono', 'Courier New', monospace; color: #00d4ff; }
+  canvas { display: block; }
+
+  #splash {
+    position: fixed; inset: 0; z-index: 1000;
+    background: radial-gradient(ellipse at center, #0a1628 0%, #000 80%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    transition: opacity 0.6s;
+  }
+  #splash.hidden { opacity: 0; pointer-events: none; }
+
+  #splash h1 {
+    font-size: 3rem; letter-spacing: 0.5em; text-transform: uppercase;
+    color: #00d4ff; text-shadow: 0 0 30px #00d4ff55, 0 0 60px #00d4ff22;
+    margin-bottom: 0.5rem;
+  }
+  #splash .subtitle {
+    font-size: 0.9rem; letter-spacing: 0.3em; color: #00d4ff88; margin-bottom: 3rem;
+  }
+  .btn-row { display: flex; gap: 1.5rem; }
+  .hud-btn {
+    font-family: inherit; font-size: 1rem; letter-spacing: 0.2em;
+    padding: 0.9rem 2.5rem; cursor: pointer;
+    background: transparent; color: #00d4ff;
+    border: 1px solid #00d4ff55;
+    position: relative; transition: all 0.3s;
+  }
+  .hud-btn:hover {
+    background: #00d4ff18; border-color: #00d4ff;
+    box-shadow: 0 0 20px #00d4ff33, inset 0 0 20px #00d4ff11;
+  }
+  .hud-btn::before, .hud-btn::after {
+    content: ''; position: absolute; width: 12px; height: 12px; border-color: #00d4ff; border-style: solid;
+  }
+  .hud-btn::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+  .hud-btn::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+
+  #indicator-overlay {
+    position: fixed; inset: 0; z-index: 997; pointer-events: none;
+  }
+
+  #scanlines {
+    position: fixed; inset: 0; z-index: 999; pointer-events: none;
+    background: repeating-linear-gradient(
+      0deg, transparent, transparent 2px, rgba(0,212,255,0.018) 2px, rgba(0,212,255,0.018) 4px
+    );
+    mix-blend-mode: screen;
+  }
+  #vignette {
+    position: fixed; inset: 0; z-index: 998; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.6) 100%);
+  }
+</style>
+</head>
+<body>
+
+<div id="splash">
+  <h1>STARK INDUSTRIES</h1>
+  <div class="subtitle">TACTICAL HUD v3.7.1 — J.A.R.V.I.S. ONLINE</div>
+  <div class="btn-row">
+    <button class="hud-btn" id="btn-vr">ENTER VR</button>
+    <button class="hud-btn" id="btn-desktop">DESKTOP PREVIEW</button>
+  </div>
+</div>
+<canvas id="indicator-overlay"></canvas>
+<div id="scanlines"></div>
+<div id="vignette"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ─── GLOBALS ───────────────────────────────────────────
+let scene, camera, renderer, hudGroup, worldThreats = [];
+let isRunning = false, xrSession = null, isVRMode = false;
+let indicatorCanvas, indicatorCtx;
+let mouseDown = false, lastMX = 0, lastMY = 0, yaw = 0, pitch = 0;
+let clock = new THREE.Clock();
+let animTime = 0;
+const CYAN = '#00d4ff';
+const CYAN_DIM = '#00d4ff';
+const RED = '#ff3344';
+const GREEN = '#00ff88';
+const ORANGE = '#ff8844';
+const BG = 'rgba(0,6,18,0.82)';
+
+// ─── LOCK-ON / MISSILE STATE ───────────────────────────
+let lockTarget = null;       // index into telemetry.threats
+let lockProgress = 0;        // 0→1
+let lockState = 'scanning';  // scanning | locking | locked | firing | cooldown
+let lockHoldTimer = 0;       // time spent in 'locked' before auto-fire
+let missileObj = null;
+let missileStart = null;
+let missileTarget = null;
+let missileProgress = 0;
+let explosionObjs = [];
+let explosionTime = 0;
+let cooldownTimer = 0;
+let hudMessage = '';
+let hudMessageTimer = 0;
+const LOCK_TIME = 1.25;      // seconds to achieve full lock
+const LOCK_HOLD = 0.4;       // seconds to hold "LOCKED" before firing
+const MISSILE_FLIGHT = 0.75; // seconds for missile travel
+const EXPLOSION_DUR = 0.6;   // seconds for explosion effect
+const COOLDOWN_DUR = 1.0;    // seconds before next lock
+const LOCK_CONE_DEG = 5;     // degree cone for aim detection
+
+// Simulated telemetry
+const telemetry = {
+  speed: 0, altitude: 0, bearing: 0, gForce: 1.0, mach: 0,
+  power: 0.87, shields: 0.65, weapons: 0.92, oxygen: 0.99,
+  reactor: 0.94, thrusters: 0.88, comms: 0.97, nanoReserve: 0.76,
+  repulsor: 0.75, selectedWeapon: 0,
+  heartRate: 82, bloodO2: 98, coreTemp: 36.7, suitTemp: 22,
+  lat: 40.7128, lng: -74.0060,
+  threats: [
+    { pos: new THREE.Vector3(-8, 2, -12), label: 'TANGO-1', dist: 340, type: 'HOSTILE' },
+    { pos: new THREE.Vector3(10, -1, -15), label: 'TANGO-2', dist: 520, type: 'HOSTILE' },
+    { pos: new THREE.Vector3(3, 5, -20), label: 'TANGO-3', dist: 180, type: 'UNKNOWN' },
+  ]
+};
+
+// ─── CURVED GEOMETRY ───────────────────────────────────
+// Creates a plane bent along a cylinder at given radius
+function createCurvedPlane(width, height, radius, segments) {
+  const geo = new THREE.PlaneGeometry(width, height, segments, 1);
+  const pos = geo.attributes.position;
+  const arcAngle = width / radius;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const frac = (x / width) + 0.5; // 0..1
+    const angle = (frac - 0.5) * arcAngle;
+    const newX = Math.sin(angle) * radius;
+    const newZ = -(radius - Math.cos(angle) * radius);
+    pos.setX(i, newX);
+    pos.setZ(i, newZ);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// ─── CANVAS TEXTURE HELPER ─────────────────────────────
+function createHUDTexture(w, h, drawFn) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  return { canvas, ctx, tex, draw: drawFn };
+}
+
+function makeCurvedPanel(texW, texH, drawFn, pos, geoW, geoH, curveRadius, segments) {
+  const hud = createHUDTexture(texW, texH, drawFn);
+  const mat = new THREE.MeshBasicMaterial({
+    map: hud.tex, transparent: true, depthTest: false, side: THREE.DoubleSide
+  });
+  const geo = createCurvedPlane(geoW, geoH, curveRadius || 2.0, segments || 32);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(pos[0], pos[1], pos[2]);
+  mesh.renderOrder = 10;
+  mesh.userData.hud = hud;
+  return mesh;
+}
+
+function makeFlatPanel(texW, texH, drawFn, pos, geoW, geoH) {
+  const hud = createHUDTexture(texW, texH, drawFn);
+  const mat = new THREE.MeshBasicMaterial({ map: hud.tex, transparent: true, depthTest: false });
+  const geo = new THREE.PlaneGeometry(geoW, geoH);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(pos[0], pos[1], pos[2]);
+  mesh.renderOrder = 10;
+  mesh.userData.hud = hud;
+  return mesh;
+}
+
+// ─── DRAW UTILITIES ────────────────────────────────────
+function drawCorners(ctx, x, y, w, h, size, color, lineW) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lineW || 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x, y + size); ctx.lineTo(x, y); ctx.lineTo(x + size, y);
+  ctx.moveTo(x + w - size, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + size);
+  ctx.moveTo(x, y + h - size); ctx.lineTo(x, y + h); ctx.lineTo(x + size, y + h);
+  ctx.moveTo(x + w - size, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - size);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPanelBG(ctx, W, H, cornerSize) {
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, W, H);
+  // Inner border
+  ctx.strokeStyle = '#00d4ff22';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(3, 3, W - 6, H - 6);
+  drawCorners(ctx, 2, 2, W - 4, H - 4, cornerSize || 18, '#00d4ff55', 2);
+}
+
+function drawCircularGauge(ctx, cx, cy, r, value, label, color, t) {
+  const startA = Math.PI * 0.75;
+  const endA = Math.PI * 2.25;
+  const range = endA - startA;
+
+  // Track
+  ctx.strokeStyle = '#00d4ff15';
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(cx, cy, r, startA, endA); ctx.stroke();
+
+  // Tick marks
+  ctx.strokeStyle = '#00d4ff33';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 10; i++) {
+    const a = startA + (range * i / 10);
+    const inner = r - 6, outer = r + 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+    ctx.lineTo(cx + Math.cos(a) * outer, cy + Math.sin(a) * outer);
+    ctx.stroke();
+  }
+
+  // Value arc
+  const valAngle = startA + range * Math.max(0, Math.min(1, value));
+  ctx.strokeStyle = color || CYAN;
+  ctx.lineWidth = 4;
+  ctx.shadowColor = color || CYAN;
+  ctx.shadowBlur = 6;
+  ctx.beginPath(); ctx.arc(cx, cy, r, startA, valAngle); ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Needle dot
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(cx + Math.cos(valAngle) * r, cy + Math.sin(valAngle) * r, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Value text
+  ctx.fillStyle = color || CYAN;
+  ctx.font = `bold ${Math.floor(r * 0.65)}px "Share Tech Mono", monospace`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(Math.round(value * 100), cx, cy - 2);
+
+  // Label
+  ctx.fillStyle = '#00d4ff88';
+  ctx.font = `${Math.floor(r * 0.38)}px "Share Tech Mono", monospace`;
+  ctx.fillText(label, cx, cy + r * 0.55);
+}
+
+function drawBar(ctx, x, y, w, h, value, color, label, showSegments) {
+  // Background
+  ctx.fillStyle = 'rgba(0,212,255,0.06)';
+  ctx.fillRect(x, y, w, h);
+
+  // Value fill
+  const fillW = w * Math.max(0, Math.min(1, value));
+  const grad = ctx.createLinearGradient(x, 0, x + w, 0);
+  grad.addColorStop(0, color + 'dd');
+  grad.addColorStop(0.7, color + '66');
+  grad.addColorStop(1, color + '22');
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, y, fillW, h);
+
+  // Segments
+  if (showSegments) {
+    ctx.fillStyle = 'rgba(0,6,18,0.5)';
+    for (let sx = x + 8; sx < x + w; sx += 10) {
+      ctx.fillRect(sx, y, 1, h);
+    }
+  }
+
+  // Border
+  ctx.strokeStyle = color + '44';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x, y, w, h);
+
+  // Label
+  ctx.fillStyle = '#00d4ffbb';
+  ctx.font = '13px "Share Tech Mono", monospace';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText(label, x, y - 9);
+
+  // Percentage
+  ctx.textAlign = 'right';
+  ctx.fillStyle = color;
+  ctx.fillText((value * 100).toFixed(0) + '%', x + w, y - 9);
+}
+
+function drawMiniBar(ctx, x, y, w, h, value, color) {
+  ctx.fillStyle = 'rgba(0,212,255,0.06)';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w * Math.max(0, Math.min(1, value)), h);
+}
+
+// ─── TOP BAR ───────────────────────────────────────────
+function drawTopBar(ctx, canvas, t) {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  drawPanelBG(ctx, W, H, 20);
+
+  ctx.font = '22px "Share Tech Mono", monospace';
+  ctx.textBaseline = 'middle';
+  const cy = H * 0.38;
+  const cy2 = H * 0.72;
+
+  // Suit designation
+  ctx.fillStyle = CYAN;
+  ctx.textAlign = 'left';
+  ctx.fillText('MARK LXXXV', 22, cy);
+
+  // Status indicator
+  ctx.fillStyle = GREEN;
+  ctx.font = '14px "Share Tech Mono", monospace';
+  ctx.fillText('ONLINE', 22, cy2);
+  ctx.fillStyle = GREEN;
+  ctx.beginPath(); ctx.arc(14, cy2, 3, 0, Math.PI * 2); ctx.fill();
+
+  // Flight data
+  ctx.font = '18px "Share Tech Mono", monospace';
+  ctx.fillStyle = '#00d4ffcc';
+  ctx.textAlign = 'center';
+  const spd = telemetry.speed.toFixed(0).padStart(4, '0');
+  ctx.fillText(`SPD ${spd} KTS`, W * 0.22, cy);
+  ctx.fillStyle = '#00d4ff77';
+  ctx.font = '13px "Share Tech Mono", monospace';
+  ctx.fillText(`MACH ${telemetry.mach.toFixed(2)}`, W * 0.22, cy2);
+
+  ctx.font = '18px "Share Tech Mono", monospace';
+  ctx.fillStyle = '#00d4ffcc';
+  const alt = telemetry.altitude.toFixed(0).padStart(5, '0');
+  ctx.fillText(`ALT ${alt} FT`, W * 0.38, cy);
+  ctx.fillStyle = '#00d4ff77';
+  ctx.font = '13px "Share Tech Mono", monospace';
+  ctx.fillText(`G-FORCE ${telemetry.gForce.toFixed(1)}`, W * 0.38, cy2);
+
+  ctx.font = '18px "Share Tech Mono", monospace';
+  ctx.fillStyle = '#00d4ffcc';
+  const brg = telemetry.bearing.toFixed(0).padStart(3, '0');
+  ctx.fillText(`BRG ${brg}\u00B0`, W * 0.52, cy);
+  ctx.fillStyle = '#00d4ff77';
+  ctx.font = '13px "Share Tech Mono", monospace';
+  ctx.fillText(`HDG ${brg}\u00B0T`, W * 0.52, cy2);
+
+  // Coordinates
+  ctx.font = '16px "Share Tech Mono", monospace';
+  ctx.fillStyle = '#00d4ffaa';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${telemetry.lat.toFixed(4)}\u00B0N  ${Math.abs(telemetry.lng).toFixed(4)}\u00B0W`, W * 0.70, cy);
+  ctx.fillStyle = '#00d4ff55';
+  ctx.font = '12px "Share Tech Mono", monospace';
+  ctx.fillText('GPS LOCK \u2588\u2588\u2588\u2588\u2588', W * 0.70, cy2);
+
+  // Clock
+  const now = new Date();
+  const ts = now.toTimeString().slice(0, 8);
+  ctx.fillStyle = CYAN;
+  ctx.font = '22px "Share Tech Mono", monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText(ts, W - 22, cy);
+  ctx.fillStyle = '#00d4ff66';
+  ctx.font = '12px "Share Tech Mono", monospace';
+  const ds = now.toISOString().slice(0, 10);
+  ctx.fillText(ds, W - 22, cy2);
+
+  // Decorative separator dots along bottom
+  ctx.fillStyle = '#00d4ff22';
+  for (let dx = 20; dx < W - 20; dx += 8) {
+    ctx.fillRect(dx, H - 5, 2, 2);
+  }
+}
+
+// ─── LEFT PANEL: SYSTEMS ──────────────────────────────
+function drawLeftPanel(ctx, canvas, t) {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  drawPanelBG(ctx, W, H, 14);
+
+  // Title
+  ctx.fillStyle = CYAN;
+  ctx.font = '16px "Share Tech Mono", monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.fillText('\u2500 SUIT SYSTEMS \u2500', W / 2, 10);
+
+  // Decorative line under title
+  ctx.strokeStyle = '#00d4ff33';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(15, 30); ctx.lineTo(W - 15, 30); ctx.stroke();
+
+  const bx = 18, bw = W - 36, bh = 12;
+  let sy = 52;
+  const gap = 38;
+
+  drawBar(ctx, bx, sy, bw, bh, telemetry.power, '#00d4ff', 'ARC REACTOR', true);
+  drawBar(ctx, bx, sy + gap, bw, bh, telemetry.shields, GREEN, 'SHIELDS', true);
+  drawBar(ctx, bx, sy + gap * 2, bw, bh, telemetry.weapons, ORANGE, 'WEAPONS SYS', true);
+  drawBar(ctx, bx, sy + gap * 3, bw, bh, telemetry.oxygen, '#aaddff', 'O\u2082 SUPPLY', true);
+  drawBar(ctx, bx, sy + gap * 4, bw, bh, telemetry.reactor, '#dd88ff', 'REACTOR CORE', true);
+  drawBar(ctx, bx, sy + gap * 5, bw, bh, telemetry.thrusters, '#ffcc44', 'THRUSTERS', true);
+  drawBar(ctx, bx, sy + gap * 6, bw, bh, telemetry.comms, '#44ddff', 'COMMS ARRAY', true);
+  drawBar(ctx, bx, sy + gap * 7, bw, bh, telemetry.nanoReserve, '#88ffcc', 'NANO RESERVE', true);
+
+  // Bottom mini gauges
+  const gaugeY = sy + gap * 8 + 10;
+  drawCircularGauge(ctx, W * 0.22, gaugeY + 30, 26, telemetry.power, 'PWR', '#00d4ff', t);
+  drawCircularGauge(ctx, W * 0.5, gaugeY + 30, 26, telemetry.shields, 'SHD', GREEN, t);
+  drawCircularGauge(ctx, W * 0.78, gaugeY + 30, 26, telemetry.reactor, 'RCT', '#dd88ff', t);
+}
+
+// ─── RIGHT PANEL: RADAR ──────────────────────────────
+function drawRightPanel(ctx, canvas, t) {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  drawPanelBG(ctx, W, H, 14);
+
+  ctx.fillStyle = CYAN;
+  ctx.font = '16px "Share Tech Mono", monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.fillText('\u2500 THREAT RADAR \u2500', W / 2, 10);
+
+  ctx.strokeStyle = '#00d4ff33';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(15, 30); ctx.lineTo(W - 15, 30); ctx.stroke();
+
+  // Radar
+  const cx = W / 2, cy = H * 0.38, r = Math.min(W, H) * 0.26;
+
+  // Grid rings
+  ctx.strokeStyle = '#00d4ff15';
+  ctx.lineWidth = 1;
+  for (let i = 1; i <= 4; i++) {
+    ctx.beginPath(); ctx.arc(cx, cy, r * i / 4, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // Diagonal grid
+  for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    ctx.stroke();
+  }
+
+  // Outer ring
+  ctx.strokeStyle = '#00d4ff55';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+
+  // Tick marks around outer ring
+  ctx.strokeStyle = '#00d4ff44';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 36; i++) {
+    const a = (Math.PI * 2 * i) / 36;
+    const len = i % 3 === 0 ? 8 : 4;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    ctx.lineTo(cx + Math.cos(a) * (r + len), cy + Math.sin(a) * (r + len));
+    ctx.stroke();
+  }
+
+  // Sweep
+  const sweepAngle = (t * 1.5) % (Math.PI * 2);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const sweepGrad = ctx.createConicGradient(sweepAngle - 0.6, cx, cy);
+  sweepGrad.addColorStop(0, 'rgba(0,212,255,0)');
+  sweepGrad.addColorStop(0.08, 'rgba(0,212,255,0.2)');
+  sweepGrad.addColorStop(0.085, 'rgba(0,212,255,0)');
+  ctx.fillStyle = sweepGrad;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // Sweep line
+  ctx.strokeStyle = '#00d4ffbb';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(sweepAngle) * r, cy + Math.sin(sweepAngle) * r);
+  ctx.stroke();
+
+  // Blips
+  const blips = [
+    { x: -0.4, y: -0.3, hostile: true },
+    { x: 0.5, y: 0.15, hostile: true },
+    { x: 0.15, y: 0.55, hostile: false },
+  ];
+  blips.forEach(b => {
+    const bx = cx + b.x * r, by = cy + b.y * r;
+    const bColor = b.hostile ? RED : ORANGE;
+    ctx.fillStyle = bColor;
+    ctx.shadowColor = bColor;
+    ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.arc(bx, by, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Pulsing ring
+    const pr = 8 + Math.sin(t * 4) * 3;
+    ctx.strokeStyle = bColor + '55';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(bx, by, pr, 0, Math.PI * 2); ctx.stroke();
+  });
+
+  // Center pip
+  ctx.fillStyle = CYAN;
+  ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
+
+  // Range labels
+  ctx.fillStyle = '#00d4ff44';
+  ctx.font = '10px "Share Tech Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('500m', cx + r * 0.25 + 2, cy - 2);
+  ctx.fillText('1km', cx + r * 0.5 + 2, cy - 2);
+  ctx.fillText('2km', cx + r * 0.75 + 2, cy - 2);
+
+  // Threat list below radar
+  const listY = cy + r + 25;
+  ctx.font = '13px "Share Tech Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#00d4ff88';
+  ctx.fillText('ACTIVE THREATS:', 15, listY);
+
+  telemetry.threats.forEach((th, i) => {
+    const ty = listY + 18 + i * 20;
+    ctx.fillStyle = th.type === 'HOSTILE' ? RED : ORANGE;
+    ctx.beginPath(); ctx.arc(22, ty - 3, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#00d4ffcc';
+    ctx.fillText(`${th.label}`, 32, ty);
+    ctx.fillStyle = '#00d4ff66';
+    ctx.fillText(`${th.dist}m ${th.type}`, W * 0.45, ty);
+  });
+
+  // Compass heading below threat list
+  const compY = listY + 18 + 3 * 20 + 15;
+  ctx.strokeStyle = '#00d4ff33';
+  ctx.beginPath(); ctx.moveTo(15, compY - 5); ctx.lineTo(W - 15, compY - 5); ctx.stroke();
+  ctx.fillStyle = '#00d4ff88';
+  ctx.font = '11px "Share Tech Mono", monospace';
+  ctx.textAlign = 'center';
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  dirs.forEach((d, i) => {
+    const dx = 25 + (i * (W - 50) / 7);
+    ctx.fillStyle = d === 'N' ? CYAN : '#00d4ff55';
+    ctx.fillText(d, dx, compY + 8);
+  });
+}
+
+// ─── FAR LEFT: BIOMETRICS ─────────────────────────────
+function drawBioPanel(ctx, canvas, t) {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  drawPanelBG(ctx, W, H, 12);
+
+  ctx.fillStyle = CYAN;
+  ctx.font = '14px "Share Tech Mono", monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.fillText('\u2500 BIO \u2500', W / 2, 8);
+
+  // Heart rate gauge
+  drawCircularGauge(ctx, W / 2, 75, 30, telemetry.heartRate / 200, 'BPM', RED, t);
+
+  // EKG line
+  ctx.strokeStyle = RED + 'aa';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  const ekgY = 125;
+  for (let x = 10; x < W - 10; x += 2) {
+    const px = (x + t * 80) % (W - 20);
+    let val = Math.sin(px * 0.15) * 2;
+    // Spike
+    if (px % 60 < 8) val = Math.sin((px % 60) * 0.8) * 18;
+    ctx.lineTo(x, ekgY + val);
+  }
+  ctx.stroke();
+
+  // Data readouts
+  ctx.font = '12px "Share Tech Mono", monospace';
+  ctx.textAlign = 'left';
+  const items = [
+    { label: 'HR', value: `${telemetry.heartRate} BPM`, color: RED },
+    { label: 'SpO\u2082', value: `${telemetry.bloodO2}%`, color: GREEN },
+    { label: 'CORE', value: `${telemetry.coreTemp.toFixed(1)}\u00B0C`, color: CYAN },
+    { label: 'SUIT', value: `${telemetry.suitTemp}\u00B0C`, color: '#44ddff' },
+  ];
+  items.forEach((item, i) => {
+    const iy = 148 + i * 22;
+    ctx.fillStyle = '#00d4ff77';
+    ctx.fillText(item.label, 10, iy);
+    ctx.fillStyle = item.color;
+    ctx.textAlign = 'right';
+    ctx.fillText(item.value, W - 10, iy);
+    ctx.textAlign = 'left';
+  });
+
+  // DNA helix decoration
+  const helixY = 245;
+  ctx.strokeStyle = '#00d4ff22';
+  ctx.lineWidth = 1;
+  for (let x = 15; x < W - 15; x += 3) {
+    const phase = x * 0.08 + t * 2;
+    const y1 = helixY + Math.sin(phase) * 12;
+    const y2 = helixY + Math.sin(phase + Math.PI) * 12;
+    ctx.fillStyle = '#00d4ff33';
+    ctx.fillRect(x, y1, 2, 2);
+    ctx.fillStyle = '#00d4ff22';
+    ctx.fillRect(x, y2, 2, 2);
+    // Connecting rungs
+    if (x % 12 < 3) {
+      ctx.beginPath();
+      ctx.moveTo(x, y1); ctx.lineTo(x, y2);
+      ctx.strokeStyle = '#00d4ff15';
+      ctx.stroke();
+    }
+  }
+
+  ctx.fillStyle = '#00d4ff44';
+  ctx.font = '10px "Share Tech Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('GENOME INTEGRITY 99.7%', W / 2, helixY + 22);
+}
+
+// ─── FAR RIGHT: NETWORK/COMMS ─────────────────────────
+function drawCommsPanel(ctx, canvas, t) {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  drawPanelBG(ctx, W, H, 12);
+
+  ctx.fillStyle = CYAN;
+  ctx.font = '14px "Share Tech Mono", monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.fillText('\u2500 COMMS \u2500', W / 2, 8);
+
+  // Signal strength gauge
+  drawCircularGauge(ctx, W / 2, 72, 28, telemetry.comms, 'SIG', CYAN, t);
+
+  // Comms channels
+  ctx.font = '11px "Share Tech Mono", monospace';
+  ctx.textAlign = 'left';
+  const channels = [
+    { name: 'JARVIS', status: 'ACTIVE', color: GREEN },
+    { name: 'AVENGERS', status: 'STANDBY', color: ORANGE },
+    { name: 'S.H.I.E.L.D.', status: 'ENCRYPTED', color: CYAN },
+    { name: 'FRIDAY', status: 'BACKUP', color: '#00d4ff66' },
+    { name: 'PEPPER', status: 'PRIVATE', color: '#dd88ff' },
+  ];
+
+  channels.forEach((ch, i) => {
+    const cy = 120 + i * 24;
+    ctx.fillStyle = ch.color;
+    ctx.beginPath(); ctx.arc(16, cy - 3, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#00d4ffcc';
+    ctx.fillText(ch.name, 26, cy);
+    ctx.fillStyle = ch.color + '99';
+    ctx.textAlign = 'right';
+    ctx.fillText(ch.status, W - 10, cy);
+    ctx.textAlign = 'left';
+  });
+
+  // Frequency visualization
+  const freqY = 260;
+  ctx.strokeStyle = '#00d4ff33';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(10, freqY - 20); ctx.lineTo(W - 10, freqY - 20); ctx.stroke();
+  ctx.fillStyle = '#00d4ff55';
+  ctx.font = '10px "Share Tech Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('FREQ SPECTRUM', W / 2, freqY - 28);
+
+  // Spectrum bars
+  for (let i = 0; i < 20; i++) {
+    const bx = 12 + i * ((W - 24) / 20);
+    const bh = (Math.sin(i * 0.7 + t * 3) * 0.5 + 0.5) * 25 + 3;
+    const grad = ctx.createLinearGradient(0, freqY - bh, 0, freqY);
+    grad.addColorStop(0, '#00d4ff88');
+    grad.addColorStop(1, '#00d4ff11');
+    ctx.fillStyle = grad;
+    ctx.fillRect(bx, freqY - bh, (W - 28) / 22, bh);
+  }
+}
+
+// ─── BOTTOM BAR ─────────────────────────────────────────
+function drawBottomBar(ctx, canvas, t) {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  drawPanelBG(ctx, W, H, 20);
+
+  // Decorative dots along top
+  ctx.fillStyle = '#00d4ff22';
+  for (let dx = 20; dx < W - 20; dx += 8) {
+    ctx.fillRect(dx, 4, 2, 2);
+  }
+
+  const cy = H * 0.55;
+
+  // Repulsor charge
+  ctx.fillStyle = '#00d4ffcc';
+  ctx.font = '16px "Share Tech Mono", monospace';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText('REPULSOR', 22, cy);
+
+  // Segmented charge bar
+  const barX = 140, barW = 180, barH = 12, barY = cy - barH / 2;
+  const segments = 20;
+  const segW = barW / segments;
+  const filledSegs = Math.floor(segments * telemetry.repulsor);
+  for (let i = 0; i < segments; i++) {
+    const sx = barX + i * segW;
+    if (i < filledSegs) {
+      const intensity = 1 - (i / segments) * 0.5;
+      ctx.fillStyle = `rgba(0,212,255,${intensity * 0.8})`;
+    } else {
+      ctx.fillStyle = 'rgba(0,212,255,0.06)';
+    }
+    ctx.fillRect(sx + 1, barY, segW - 2, barH);
+  }
+  ctx.strokeStyle = '#00d4ff33';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(barX, barY, barW, barH);
+
+  ctx.fillStyle = CYAN;
+  ctx.font = '14px "Share Tech Mono", monospace';
+  ctx.fillText((telemetry.repulsor * 100).toFixed(0) + '%', barX + barW + 8, cy);
+
+  // Weapon selector
+  const weapons = ['REPULSOR', 'MISSILES', 'UNIBEAM', 'LASERS'];
+  const selStart = W * 0.48;
+  const selGap = W * 0.11;
+  ctx.font = '14px "Share Tech Mono", monospace';
+  ctx.textAlign = 'center';
+  weapons.forEach((w, i) => {
+    const wx = selStart + i * selGap;
+    if (i === telemetry.selectedWeapon) {
+      ctx.fillStyle = 'rgba(0,212,255,0.12)';
+      const bw = 80, bh2 = 24;
+      ctx.fillRect(wx - bw / 2, cy - bh2 / 2, bw, bh2);
+      ctx.strokeStyle = CYAN;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(wx - bw / 2, cy - bh2 / 2, bw, bh2);
+      drawCorners(ctx, wx - bw / 2, cy - bh2 / 2, bw, bh2, 6, CYAN, 1.5);
+      ctx.fillStyle = CYAN;
+      ctx.shadowColor = CYAN;
+      ctx.shadowBlur = 8;
+    } else {
+      ctx.fillStyle = '#00d4ff44';
+    }
+    ctx.fillText(w, wx, cy);
+    ctx.shadowBlur = 0;
+  });
+
+  // Status indicators far right
+  ctx.font = '12px "Share Tech Mono", monospace';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = GREEN;
+  ctx.fillText('\u25CF JARVIS', W - 22, cy - 8);
+  ctx.fillStyle = '#00d4ff88';
+  ctx.fillText('UPLINK STABLE', W - 22, cy + 8);
+}
+
+// ─── CENTER RETICLE ────────────────────────────────────
+function drawReticle(ctx, canvas, t) {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const cx = W / 2, cy = H / 2;
+  const pulse = 1 + Math.sin(t * 3) * 0.04;
+  const pulse2 = 1 + Math.sin(t * 2 + 1) * 0.03;
+
+  // Outermost ring with tick marks
+  const outerR = 120 * pulse;
+  ctx.strokeStyle = '#00d4ff22';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(cx, cy, outerR, 0, Math.PI * 2); ctx.stroke();
+
+  // Outer tick marks (degree markers)
+  ctx.strokeStyle = '#00d4ff33';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 72; i++) {
+    const a = (Math.PI * 2 * i) / 72;
+    const len = i % 6 === 0 ? 10 : i % 3 === 0 ? 6 : 3;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * (outerR - len), cy + Math.sin(a) * (outerR - len));
+    ctx.lineTo(cx + Math.cos(a) * outerR, cy + Math.sin(a) * outerR);
+    ctx.stroke();
+  }
+
+  // Cardinal labels
+  ctx.fillStyle = '#00d4ff44';
+  ctx.font = '10px "Share Tech Mono", monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const cardinals = [
+    { label: '000', angle: -Math.PI / 2 },
+    { label: '090', angle: 0 },
+    { label: '180', angle: Math.PI / 2 },
+    { label: '270', angle: Math.PI },
+  ];
+  cardinals.forEach(c => {
+    const lr = outerR + 14;
+    ctx.fillText(c.label, cx + Math.cos(c.angle) * lr, cy + Math.sin(c.angle) * lr);
+  });
+
+  // Second ring
+  ctx.strokeStyle = '#00d4ff33';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(cx, cy, 90 * pulse, 0, Math.PI * 2); ctx.stroke();
+
+  // Rotating dashed scan ring (outer)
+  const scanAngle = t * 1.5;
+  ctx.strokeStyle = '#00d4ff44';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 10]);
+  ctx.beginPath(); ctx.arc(cx, cy, 100, scanAngle, scanAngle + Math.PI * 0.8); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Counter-rotating scan ring
+  ctx.strokeStyle = '#00d4ff33';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4, 14]);
+  ctx.beginPath(); ctx.arc(cx, cy, 80, -scanAngle * 0.7, -scanAngle * 0.7 + Math.PI * 1.1); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Middle ring
+  ctx.strokeStyle = '#00d4ff55';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(cx, cy, 60 * pulse2, 0, Math.PI * 2); ctx.stroke();
+
+  // Hexagonal inner pattern
+  ctx.strokeStyle = '#00d4ff33';
+  ctx.lineWidth = 1;
+  const hexR = 35;
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (Math.PI * 2 * i) / 6 - Math.PI / 6;
+    const hx = cx + Math.cos(a) * hexR;
+    const hy = cy + Math.sin(a) * hexR;
+    if (i === 0) ctx.moveTo(hx, hy);
+    else ctx.lineTo(hx, hy);
+  }
+  ctx.closePath(); ctx.stroke();
+
+  // Inner hexagon
+  const hexR2 = 18;
+  ctx.strokeStyle = '#00d4ff44';
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (Math.PI * 2 * i) / 6;
+    const hx = cx + Math.cos(a) * hexR2;
+    const hy = cy + Math.sin(a) * hexR2;
+    if (i === 0) ctx.moveTo(hx, hy);
+    else ctx.lineTo(hx, hy);
+  }
+  ctx.closePath(); ctx.stroke();
+
+  // Connecting lines hex to hex
+  ctx.strokeStyle = '#00d4ff1a';
+  for (let i = 0; i < 6; i++) {
+    const a1 = (Math.PI * 2 * i) / 6 - Math.PI / 6;
+    const a2 = (Math.PI * 2 * i) / 6;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a2) * hexR2, cy + Math.sin(a2) * hexR2);
+    ctx.lineTo(cx + Math.cos(a1) * hexR, cy + Math.sin(a1) * hexR);
+    ctx.stroke();
+  }
+
+  // Inner ring
+  ctx.strokeStyle = '#00d4ff77';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(cx, cy, 12, 0, Math.PI * 2); ctx.stroke();
+
+  // Crosshair lines (long)
+  const gap = 18, len = 50;
+  ctx.strokeStyle = '#00d4ff66';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx - outerR + 5, cy); ctx.lineTo(cx - gap, cy);
+  ctx.moveTo(cx + gap, cy); ctx.lineTo(cx + outerR - 5, cy);
+  ctx.moveTo(cx, cy - outerR + 5); ctx.lineTo(cx, cy - gap);
+  ctx.moveTo(cx, cy + gap); ctx.lineTo(cx, cy + outerR - 5);
+  ctx.stroke();
+
+  // Small hash marks along crosshair
+  ctx.strokeStyle = '#00d4ff33';
+  for (let d = 25; d < outerR - 10; d += 15) {
+    const hLen = 4;
+    ctx.beginPath();
+    ctx.moveTo(cx + d, cy - hLen); ctx.lineTo(cx + d, cy + hLen);
+    ctx.moveTo(cx - d, cy - hLen); ctx.lineTo(cx - d, cy + hLen);
+    ctx.moveTo(cx - hLen, cy + d); ctx.lineTo(cx + hLen, cy + d);
+    ctx.moveTo(cx - hLen, cy - d); ctx.lineTo(cx + hLen, cy - d);
+    ctx.stroke();
+  }
+
+  // Corner brackets (large)
+  const bs = 55, bl = 18;
+  ctx.strokeStyle = '#00d4ff66';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx - bs, cy - bs + bl); ctx.lineTo(cx - bs, cy - bs); ctx.lineTo(cx - bs + bl, cy - bs);
+  ctx.moveTo(cx + bs - bl, cy - bs); ctx.lineTo(cx + bs, cy - bs); ctx.lineTo(cx + bs, cy - bs + bl);
+  ctx.moveTo(cx - bs, cy + bs - bl); ctx.lineTo(cx - bs, cy + bs); ctx.lineTo(cx - bs + bl, cy + bs);
+  ctx.moveTo(cx + bs - bl, cy + bs); ctx.lineTo(cx + bs, cy + bs); ctx.lineTo(cx + bs, cy + bs - bl);
+  ctx.stroke();
+
+  // Pulsing glow center
+  ctx.fillStyle = CYAN;
+  ctx.shadowColor = CYAN;
+  ctx.shadowBlur = 10 + Math.sin(t * 4) * 5;
+  ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // ─── LOCK-ON OVERLAY ───────────────────────
+  if (lockState === 'locking' || lockState === 'locked' || lockState === 'firing') {
+    const lp = lockProgress;
+
+    // Color transitions: cyan → orange → red
+    const r = Math.floor(255 * lp);
+    const g = Math.floor(60 + 140 * (1 - lp));
+    const b = Math.floor(255 * (1 - lp));
+    const lockColor = `rgb(${r},${g},${b})`;
+    const lockColorAlpha = `rgba(${r},${g},${b},`;
+
+    // Progressive sweep arc (fills 0→360° as lock progresses)
+    ctx.strokeStyle = lockColorAlpha + '0.7)';
+    ctx.lineWidth = 4;
+    const sweepEnd = -Math.PI / 2 + lp * Math.PI * 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR - 8, -Math.PI / 2, sweepEnd);
+    ctx.stroke();
+
+    // Closing diamond brackets — tighten from outerR down to 30px
+    const dSize = outerR * (1 - lp * 0.65);
+    ctx.strokeStyle = lockColorAlpha + '0.8)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - dSize);      // top
+    ctx.lineTo(cx + dSize, cy);      // right
+    ctx.lineTo(cx, cy + dSize);      // bottom
+    ctx.lineTo(cx - dSize, cy);      // left
+    ctx.closePath();
+    ctx.stroke();
+
+    // Inner closing diamond
+    const dSize2 = dSize * 0.6;
+    ctx.strokeStyle = lockColorAlpha + '0.4)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - dSize2);
+    ctx.lineTo(cx + dSize2, cy);
+    ctx.lineTo(cx, cy + dSize2);
+    ctx.lineTo(cx - dSize2, cy);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Spinning lock segments
+    const segAngle = t * 5;
+    ctx.strokeStyle = lockColorAlpha + '0.5)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      const a = segAngle + (Math.PI / 2) * i;
+      const segR = 50 * (1 - lp * 0.3);
+      ctx.beginPath();
+      ctx.arc(cx, cy, segR, a, a + 0.4);
+      ctx.stroke();
+    }
+
+    // Lock percentage text
+    ctx.fillStyle = lockColor;
+    ctx.font = 'bold 16px "Share Tech Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(Math.floor(lp * 100) + '%', cx + outerR + 25, cy);
+
+    // Target label
+    if (lockTarget !== null) {
+      const threat = telemetry.threats[lockTarget];
+      ctx.fillStyle = lockColorAlpha + '0.8)';
+      ctx.font = '12px "Share Tech Mono", monospace';
+      ctx.fillText(threat.label, cx, cy - outerR - 12);
+      ctx.fillText(threat.dist + 'm', cx, cy - outerR - 24);
+    }
+  }
+
+  // ─── HUD MESSAGE (LOCKED / FIRING / DESTROYED) ────
+  if (lockState === 'locked') {
+    const flash = Math.sin(animTime * 12) > 0;
+    if (flash) {
+      ctx.fillStyle = RED;
+      ctx.shadowColor = RED;
+      ctx.shadowBlur = 15;
+      ctx.font = 'bold 22px "Share Tech Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('MISSILE LOCKED', cx, cy + outerR + 22);
+      ctx.shadowBlur = 0;
+    }
+  } else if (lockState === 'firing') {
+    ctx.fillStyle = ORANGE;
+    ctx.shadowColor = ORANGE;
+    ctx.shadowBlur = 10;
+    ctx.font = 'bold 18px "Share Tech Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('FOX TWO \u2014 MISSILE AWAY', cx, cy + outerR + 22);
+    ctx.shadowBlur = 0;
+
+    // Missile flight progress bar
+    ctx.strokeStyle = ORANGE + '66';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cx - 60, cy + outerR + 30, 120, 6);
+    ctx.fillStyle = ORANGE;
+    ctx.fillRect(cx - 60, cy + outerR + 30, 120 * missileProgress, 6);
+  } else if (lockState === 'cooldown' && hudMessage === 'TARGET DESTROYED') {
+    const age = cooldownTimer;
+    if (age < 1.5) {
+      const flash = Math.sin(animTime * 8) > -0.3;
+      if (flash) {
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = RED;
+        ctx.shadowBlur = 12;
+        ctx.font = 'bold 20px "Share Tech Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('TARGET DESTROYED', cx, cy + outerR + 22);
+        ctx.shadowBlur = 0;
+      }
+    } else {
+      ctx.fillStyle = '#00d4ff55';
+      ctx.font = '14px "Share Tech Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('RESETTING...', cx, cy + outerR + 22);
+    }
+  } else {
+    // Default scanning text
+    ctx.fillStyle = '#00d4ff55';
+    ctx.font = '10px "Share Tech Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('TRACKING', cx, cy + outerR + 20);
+  }
+}
+
+// ─── MINI WORLD MAP ────────────────────────────────────
+function drawWorldMap(ctx, canvas, t) {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  drawPanelBG(ctx, W, H, 10);
+
+  ctx.fillStyle = CYAN;
+  ctx.font = '12px "Share Tech Mono", monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.fillText('\u2500 NAV MAP \u2500', W / 2, 6);
+
+  // Simplified world outline (stylized dots/rectangles)
+  const mapX = 10, mapY = 24, mapW = W - 20, mapH = H - 56;
+  ctx.strokeStyle = '#00d4ff22';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(mapX, mapY, mapW, mapH);
+
+  // Grid
+  ctx.strokeStyle = '#00d4ff0f';
+  for (let gx = mapX; gx <= mapX + mapW; gx += mapW / 8) {
+    ctx.beginPath(); ctx.moveTo(gx, mapY); ctx.lineTo(gx, mapY + mapH); ctx.stroke();
+  }
+  for (let gy = mapY; gy <= mapY + mapH; gy += mapH / 4) {
+    ctx.beginPath(); ctx.moveTo(mapX, gy); ctx.lineTo(mapX + mapW, gy); ctx.stroke();
+  }
+
+  // Stylized continents as simple shapes
+  ctx.fillStyle = '#00d4ff18';
+  // North America
+  ctx.fillRect(mapX + mapW * 0.1, mapY + mapH * 0.15, mapW * 0.15, mapH * 0.25);
+  // South America
+  ctx.fillRect(mapX + mapW * 0.18, mapY + mapH * 0.5, mapW * 0.08, mapH * 0.3);
+  // Europe/Africa
+  ctx.fillRect(mapX + mapW * 0.42, mapY + mapH * 0.1, mapW * 0.08, mapH * 0.2);
+  ctx.fillRect(mapX + mapW * 0.43, mapY + mapH * 0.35, mapW * 0.1, mapH * 0.35);
+  // Asia
+  ctx.fillRect(mapX + mapW * 0.55, mapY + mapH * 0.1, mapW * 0.25, mapH * 0.3);
+  // Australia
+  ctx.fillRect(mapX + mapW * 0.75, mapY + mapH * 0.55, mapW * 0.1, mapH * 0.12);
+
+  // Player position blip
+  const playerFracX = (telemetry.lng + 180) / 360;
+  const playerFracY = (90 - telemetry.lat) / 180;
+  const px = mapX + playerFracX * mapW;
+  const py = mapY + playerFracY * mapH;
+
+  ctx.fillStyle = CYAN;
+  ctx.shadowColor = CYAN;
+  ctx.shadowBlur = 8;
+  ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Pulse ring
+  const pr2 = 6 + Math.sin(t * 3) * 4;
+  ctx.strokeStyle = CYAN + '55';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(px, py, pr2, 0, Math.PI * 2); ctx.stroke();
+
+  // Coordinates bottom
+  ctx.fillStyle = '#00d4ff66';
+  ctx.font = '10px "Share Tech Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${telemetry.lat.toFixed(2)}\u00B0N ${Math.abs(telemetry.lng).toFixed(2)}\u00B0W`, W / 2, H - 14);
+}
+
+// ─── MINI GAUGE CLUSTER ────────────────────────────────
+function drawGaugeCluster(ctx, canvas, t) {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  // No solid BG, just floating gauges
+  drawCircularGauge(ctx, W * 0.3, H * 0.32, 35, telemetry.power, 'ARC', CYAN, t);
+  drawCircularGauge(ctx, W * 0.7, H * 0.32, 35, telemetry.thrusters, 'THR', ORANGE, t);
+  drawCircularGauge(ctx, W * 0.3, H * 0.72, 35, telemetry.nanoReserve, 'NNO', GREEN, t);
+  drawCircularGauge(ctx, W * 0.7, H * 0.72, 35, telemetry.shields, 'DEF', '#dd88ff', t);
+}
+
+// ─── THREAT BRACKET TEXTURE ────────────────────────────
+function createThreatBracket(label, dist, type) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 300; canvas.height = 300;
+  const ctx = canvas.getContext('2d');
+
+  const color = type === 'HOSTILE' ? RED : ORANGE;
+
+  // Outer brackets
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  const m = 20, s = 50;
+  [[m, m+s, m, m, m+s, m], // TL
+   [canvas.width-m-s, m, canvas.width-m, m, canvas.width-m, m+s], // TR
+   [m, canvas.height-m-s, m, canvas.height-m, m+s, canvas.height-m], // BL
+   [canvas.width-m-s, canvas.height-m, canvas.width-m, canvas.height-m, canvas.width-m, canvas.height-m-s] // BR
+  ].forEach(c => {
+    ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(c[2], c[3]); ctx.lineTo(c[4], c[5]); ctx.stroke();
+  });
+
+  // Inner brackets (smaller)
+  ctx.strokeStyle = color + '66';
+  ctx.lineWidth = 1.5;
+  const m2 = 40, s2 = 30;
+  [[m2, m2+s2, m2, m2, m2+s2, m2],
+   [canvas.width-m2-s2, m2, canvas.width-m2, m2, canvas.width-m2, m2+s2],
+   [m2, canvas.height-m2-s2, m2, canvas.height-m2, m2+s2, canvas.height-m2],
+   [canvas.width-m2-s2, canvas.height-m2, canvas.width-m2, canvas.height-m2, canvas.width-m2, canvas.height-m2-s2]
+  ].forEach(c => {
+    ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(c[2], c[3]); ctx.lineTo(c[4], c[5]); ctx.stroke();
+  });
+
+  // Crosshair
+  const ccx = 150, ccy = 150;
+  ctx.strokeStyle = color + '44';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(ccx - 30, ccy); ctx.lineTo(ccx - 8, ccy);
+  ctx.moveTo(ccx + 8, ccy); ctx.lineTo(ccx + 30, ccy);
+  ctx.moveTo(ccx, ccy - 30); ctx.lineTo(ccx, ccy - 8);
+  ctx.moveTo(ccx, ccy + 8); ctx.lineTo(ccx, ccy + 30);
+  ctx.stroke();
+
+  // Diamond center
+  ctx.strokeStyle = color + '88';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(ccx, ccy - 6); ctx.lineTo(ccx + 6, ccy);
+  ctx.lineTo(ccx, ccy + 6); ctx.lineTo(ccx - 6, ccy);
+  ctx.closePath(); ctx.stroke();
+
+  // Label
+  ctx.fillStyle = color;
+  ctx.font = 'bold 20px "Share Tech Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, ccx, canvas.height - m + 22);
+
+  // Distance & type
+  ctx.font = '14px "Share Tech Mono", monospace';
+  ctx.fillStyle = color + 'aa';
+  ctx.fillText(`${dist}m \u2022 ${type}`, ccx, m - 8);
+
+  // Mini bars
+  ctx.fillStyle = color + '44';
+  ctx.fillRect(m + 5, canvas.height - m - 15, 40, 4);
+  ctx.fillStyle = color;
+  ctx.fillRect(m + 5, canvas.height - m - 15, 25, 4);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = THREE.LinearFilter;
+  return tex;
+}
+
+// ─── SCENE SETUP ───────────────────────────────────────
+function initScene() {
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+  camera.position.set(0, 1.6, 0);
+
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setClearColor(0x020810);
+  renderer.xr.enabled = true;
+  document.body.appendChild(renderer.domElement);
+
+  // Setup 2D overlay canvas for off-screen threat indicators
+  indicatorCanvas = document.getElementById('indicator-overlay');
+  indicatorCtx = indicatorCanvas.getContext('2d');
+  indicatorCanvas.width = window.innerWidth;
+  indicatorCanvas.height = window.innerHeight;
+
+  // ─── Ambient particle field ────────────
+  const particleCount = 1200;
+  const pGeo = new THREE.BufferGeometry();
+  const pPos = new Float32Array(particleCount * 3);
+  const pColors = new Float32Array(particleCount * 3);
+  for (let i = 0; i < particleCount; i++) {
+    pPos[i * 3] = (Math.random() - 0.5) * 100;
+    pPos[i * 3 + 1] = (Math.random() - 0.5) * 60;
+    pPos[i * 3 + 2] = (Math.random() - 0.5) * 100;
+    const bright = Math.random() * 0.5 + 0.2;
+    pColors[i * 3] = 0; pColors[i * 3 + 1] = bright * 0.83; pColors[i * 3 + 2] = bright;
+  }
+  pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+  pGeo.setAttribute('color', new THREE.BufferAttribute(pColors, 3));
+  const pMat = new THREE.PointsMaterial({
+    size: 0.06, transparent: true, opacity: 0.5, vertexColors: true
+  });
+  scene.add(new THREE.Points(pGeo, pMat));
+
+  // ─── Grid floor ────────────
+  const gridHelper = new THREE.GridHelper(120, 120, 0x00d4ff, 0x001122);
+  gridHelper.position.y = -3;
+  gridHelper.material.transparent = true;
+  gridHelper.material.opacity = 0.15;
+  scene.add(gridHelper);
+
+  // ─── Distant wireframe structures ────────────
+  for (let i = 0; i < 8; i++) {
+    const geo = new THREE.BoxGeometry(
+      2 + Math.random() * 4,
+      5 + Math.random() * 15,
+      2 + Math.random() * 4
+    );
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0x00d4ff, wireframe: true, transparent: true, opacity: 0.06
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    const angle = (Math.PI * 2 * i) / 8 + Math.random() * 0.5;
+    const dist = 30 + Math.random() * 30;
+    mesh.position.set(Math.cos(angle) * dist, Math.random() * 5, Math.sin(angle) * dist);
+    scene.add(mesh);
+  }
+
+  // ─── HUD group (camera-locked) ────────────
+  hudGroup = new THREE.Group();
+  hudGroup.renderOrder = 10;
+
+  const CURVE_R = 2.2; // radius for curved panels
+
+  // Panel sizes at 75% of original
+  // Systems/Radar: 0.42*0.75=0.315 w, 0.52*0.75=0.39 h
+  // Bio/Comms:     0.315 w (match below), 0.42*0.75=0.315 h
+  const sideW = 0.315, sideH = 0.39;
+  const topW = 0.315, topH = 0.315;
+  const stackGap = 0.02;
+
+  // Vertical layout: stack bio/comms on top of systems/radar
+  // Bottom panel center, top panel center
+  const stackTotal = sideH + stackGap + topH;
+  const stackCenterY = 0.04; // vertical center of entire stack
+  const bottomY = stackCenterY - stackTotal / 2 + sideH / 2;   // -0.1225
+  const topY = stackCenterY + stackTotal / 2 - topH / 2;       // 0.2025
+
+  // Shared x position and curve angle for each side
+  const sideX = 0.88, sideZ = -1.55, sideRot = 0.25;
+
+  // Left: Systems (bottom) + Bio (top)
+  const leftPanel = makeCurvedPanel(320, 500, drawLeftPanel, [-sideX, bottomY, sideZ], sideW, sideH, CURVE_R, 24);
+  leftPanel.rotation.y = sideRot;
+  hudGroup.add(leftPanel);
+
+  const bioPanel = makeCurvedPanel(200, 380, drawBioPanel, [-sideX, topY, sideZ], topW, topH, CURVE_R, 16);
+  bioPanel.rotation.y = sideRot;
+  hudGroup.add(bioPanel);
+
+  // Right: Radar (bottom) + Comms (top)
+  const rightPanel = makeCurvedPanel(320, 500, drawRightPanel, [sideX, bottomY, sideZ], sideW, sideH, CURVE_R, 24);
+  rightPanel.rotation.y = -sideRot;
+  hudGroup.add(rightPanel);
+
+  const commsPanel = makeCurvedPanel(200, 380, drawCommsPanel, [sideX, topY, sideZ], topW, topH, CURVE_R, 16);
+  commsPanel.rotation.y = -sideRot;
+  hudGroup.add(commsPanel);
+
+  // Top bar — aligned with top edge of upper panels
+  const topBarY = topY + topH / 2 + 0.07 / 2 + 0.005;
+  const topBar = makeCurvedPanel(1200, 64, drawTopBar, [0, topBarY, -1.85], 1.6, 0.07, CURVE_R, 48);
+  hudGroup.add(topBar);
+
+  // Bottom bar — aligned with bottom edge of lower panels
+  const bottomBarY = bottomY - sideH / 2 - 0.06 / 2 - 0.005;
+  const bottomBar = makeCurvedPanel(1200, 56, drawBottomBar, [0, bottomBarY, -1.85], 1.6, 0.06, CURVE_R, 48);
+  hudGroup.add(bottomBar);
+
+  // Center reticle (flat, 2x size)
+  const reticle = makeFlatPanel(512, 512, drawReticle, [0, 0.04, -2.0], 0.84, 0.84);
+  hudGroup.add(reticle);
+
+  // World map (upper left, between reticle and left stack)
+  const worldMap = makeCurvedPanel(240, 140, drawWorldMap, [-0.5, topBarY - 0.01, -1.78], 0.26, 0.12, CURVE_R, 16);
+  worldMap.rotation.y = 0.1;
+  hudGroup.add(worldMap);
+
+  // Gauge cluster (upper right, between reticle and right stack)
+  const gauges = makeFlatPanel(200, 200, drawGaugeCluster, [0.5, topBarY - 0.02, -1.78], 0.2, 0.18);
+  gauges.rotation.y = -0.1;
+  hudGroup.add(gauges);
+
+  // Scale HUD closer on desktop, keep VR distance as-is
+  if (!isVRMode) {
+    hudGroup.scale.setScalar(0.6);
+  }
+
+  camera.add(hudGroup);
+  scene.add(camera);
+
+  // ─── World-space threat brackets ────────────
+  telemetry.threats.forEach(threat => {
+    const tex = createThreatBracket(threat.label, threat.dist, threat.type);
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.copy(threat.pos);
+    sprite.scale.set(3.5, 3.5, 1);
+    sprite.renderOrder = 5;
+    scene.add(sprite);
+    worldThreats.push(sprite);
+  });
+
+  // Handle resize
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    indicatorCanvas.width = window.innerWidth;
+    indicatorCanvas.height = window.innerHeight;
+  });
+}
+
+// ─── MOUSE LOOK ────────────────────────────────────────
+function initDesktopControls() {
+  const cvs = renderer.domElement;
+  cvs.addEventListener('mousedown', e => {
+    mouseDown = true; lastMX = e.clientX; lastMY = e.clientY;
+  });
+  window.addEventListener('mouseup', () => { mouseDown = false; });
+  window.addEventListener('mousemove', e => {
+    if (!mouseDown) return;
+    const dx = e.clientX - lastMX;
+    const dy = e.clientY - lastMY;
+    lastMX = e.clientX; lastMY = e.clientY;
+    yaw -= dx * 0.003;
+    pitch -= dy * 0.003;
+    pitch = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, pitch));
+  });
+}
+
+// ─── UPDATE TELEMETRY ──────────────────────────────────
+function updateTelemetry(dt, t) {
+  telemetry.speed = 420 + Math.sin(t * 0.5) * 80;
+  telemetry.mach = telemetry.speed / 661;
+  telemetry.altitude = 12400 + Math.sin(t * 0.3) * 2000;
+  telemetry.bearing = ((t * 15) % 360 + 360) % 360;
+  telemetry.gForce = 1.0 + Math.sin(t * 1.3) * 0.8;
+
+  telemetry.power = 0.87 + Math.sin(t * 0.7) * 0.05;
+  telemetry.shields = 0.65 + Math.sin(t * 1.1) * 0.08;
+  telemetry.weapons = 0.92 + Math.sin(t * 0.4) * 0.03;
+  telemetry.oxygen = 0.99 - Math.sin(t * 0.2) * 0.02;
+  telemetry.reactor = 0.94 + Math.sin(t * 0.6) * 0.04;
+  telemetry.thrusters = 0.88 + Math.sin(t * 0.8) * 0.06;
+  telemetry.comms = 0.97 + Math.sin(t * 0.3) * 0.02;
+  telemetry.nanoReserve = 0.76 + Math.sin(t * 0.5) * 0.1;
+
+  telemetry.repulsor = 0.75 + Math.sin(t * 0.9) * 0.15;
+  telemetry.selectedWeapon = Math.floor((t * 0.2) % 4);
+
+  telemetry.heartRate = Math.round(82 + Math.sin(t * 0.4) * 12);
+  telemetry.bloodO2 = Math.round(98 - Math.sin(t * 0.15) * 2);
+  telemetry.coreTemp = 36.7 + Math.sin(t * 0.25) * 0.5;
+  telemetry.suitTemp = Math.round(22 + Math.sin(t * 0.1) * 3);
+
+  telemetry.threats.forEach((th, i) => {
+    th.dist = Math.round(200 + Math.sin(t * 0.4 + i * 2) * 150);
+  });
+}
+
+// ─── TARGETING SYSTEM ──────────────────────────────────
+function updateTargeting(dt) {
+  const coneCos = Math.cos(LOCK_CONE_DEG * Math.PI / 180);
+
+  // Get camera forward direction
+  const camDir = new THREE.Vector3(0, 0, -1);
+  camDir.applyQuaternion(camera.quaternion);
+
+  if (lockState === 'scanning' || lockState === 'locking') {
+    // Find closest threat within cone
+    let bestIdx = -1, bestDot = -1;
+    telemetry.threats.forEach((threat, i) => {
+      if (threat.destroyed) return;
+      const toThreat = new THREE.Vector3().copy(threat.pos).sub(camera.position).normalize();
+      const dot = camDir.dot(toThreat);
+      if (dot > coneCos && dot > bestDot) {
+        bestDot = dot; bestIdx = i;
+      }
+    });
+
+    if (bestIdx >= 0) {
+      if (lockTarget !== bestIdx) {
+        // Switched targets — reset
+        lockTarget = bestIdx;
+        lockProgress = 0;
+      }
+      lockState = 'locking';
+      lockProgress = Math.min(1, lockProgress + dt / LOCK_TIME);
+
+      if (lockProgress >= 1) {
+        lockState = 'locked';
+        lockHoldTimer = 0;
+        hudMessage = 'MISSILE LOCKED';
+        hudMessageTimer = 0;
+      }
+    } else {
+      // Off target — decay
+      lockProgress = Math.max(0, lockProgress - dt * 1.5);
+      if (lockProgress <= 0) {
+        lockState = 'scanning';
+        lockTarget = null;
+      }
+    }
+  }
+
+  if (lockState === 'locked') {
+    lockHoldTimer += dt;
+    hudMessageTimer += dt;
+    if (lockHoldTimer >= LOCK_HOLD) {
+      fireMissile();
+    }
+  }
+
+  if (lockState === 'firing') {
+    missileProgress += dt / MISSILE_FLIGHT;
+
+    if (missileObj) {
+      // Arc trajectory: lerp with upward parabola
+      const t = missileProgress;
+      const arcHeight = Math.sin(t * Math.PI) * 3;
+      missileObj.position.lerpVectors(missileStart, missileTarget, t);
+      missileObj.position.y += arcHeight;
+      missileObj.lookAt(missileTarget);
+
+      // Trail glow scales
+      const trailLight = missileObj.children[0];
+      if (trailLight) trailLight.intensity = 2 + Math.sin(animTime * 20) * 0.5;
+    }
+
+    if (missileProgress >= 1) {
+      detonateMissile();
+    }
+  }
+
+  if (lockState === 'cooldown') {
+    cooldownTimer += dt;
+    hudMessageTimer += dt;
+
+    // Update explosion effects
+    explosionObjs = explosionObjs.filter(obj => {
+      const age = animTime - obj.userData.birthTime;
+      const frac = age / EXPLOSION_DUR;
+      if (frac >= 1) {
+        scene.remove(obj);
+        return false;
+      }
+      obj.scale.setScalar(1 + frac * 8);
+      obj.material.opacity = (1 - frac) * 0.6;
+      return true;
+    });
+
+    if (cooldownTimer >= COOLDOWN_DUR) {
+      lockState = 'scanning';
+      lockTarget = null;
+      lockProgress = 0;
+      hudMessage = '';
+
+      // If all threats destroyed, spawn a new wave
+      if (telemetry.threats.every(th => th.destroyed)) {
+        spawnNewWave();
+      }
+    }
+  }
+}
+
+function spawnNewWave() {
+  // Clear old threat data and sprites
+  worldThreats.forEach(s => { if (s.parent) scene.remove(s); });
+  worldThreats.length = 0;
+
+  // Generate 3 new threats at random positions around the player
+  telemetry.threats = [];
+  for (let i = 0; i < 3; i++) {
+    const angle = Math.random() * Math.PI * 1.6 - Math.PI * 0.8; // spread in front
+    const dist = 12 + Math.random() * 15;
+    const y = (Math.random() - 0.3) * 8;
+    const pos = new THREE.Vector3(
+      Math.sin(angle) * dist,
+      y,
+      -Math.cos(angle) * dist
+    );
+    const label = 'TANGO-' + (Math.floor(Math.random() * 9) + 1);
+    const type = Math.random() > 0.3 ? 'HOSTILE' : 'UNKNOWN';
+    const threat = { pos, label, dist: Math.round(pos.length() * 20), type };
+    telemetry.threats.push(threat);
+
+    // Create sprite
+    const tex = createThreatBracket(label, threat.dist, type);
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.copy(pos);
+    sprite.scale.set(3.5, 3.5, 1);
+    sprite.renderOrder = 5;
+    scene.add(sprite);
+    worldThreats.push(sprite);
+  }
+}
+
+function fireMissile() {
+  lockState = 'firing';
+  missileProgress = 0;
+  hudMessage = 'FOX TWO — MISSILE AWAY';
+  hudMessageTimer = 0;
+
+  const threat = telemetry.threats[lockTarget];
+  missileStart = camera.position.clone();
+  missileTarget = threat.pos.clone();
+
+  // Create missile mesh
+  const mGeo = new THREE.CylinderGeometry(0.03, 0.06, 0.5, 6);
+  mGeo.rotateX(Math.PI / 2);
+  const mMat = new THREE.MeshBasicMaterial({ color: 0xff8844 });
+  missileObj = new THREE.Mesh(mGeo, mMat);
+  missileObj.position.copy(missileStart);
+
+  // Exhaust glow light
+  const glow = new THREE.PointLight(0xff6622, 2, 8);
+  glow.position.set(0, 0, -0.3);
+  missileObj.add(glow);
+
+  // Exhaust visual
+  const exGeo = new THREE.SphereGeometry(0.08, 6, 6);
+  const exMat = new THREE.MeshBasicMaterial({ color: 0xff4400, transparent: true, opacity: 0.7 });
+  const exhaust = new THREE.Mesh(exGeo, exMat);
+  exhaust.position.set(0, 0, -0.3);
+  missileObj.add(exhaust);
+
+  scene.add(missileObj);
+}
+
+function detonateMissile() {
+  const threat = telemetry.threats[lockTarget];
+
+  // Remove missile
+  if (missileObj) {
+    scene.remove(missileObj);
+    missileObj = null;
+  }
+
+  // Remove threat sprite
+  const sprite = worldThreats[lockTarget];
+  if (sprite) {
+    scene.remove(sprite);
+  }
+  threat.destroyed = true;
+
+  // Create explosion rings
+  for (let i = 0; i < 3; i++) {
+    const ringGeo = new THREE.RingGeometry(0.3 + i * 0.2, 0.5 + i * 0.2, 24);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: i === 0 ? 0xffffff : i === 1 ? 0xff6622 : 0xff3344,
+      transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthTest: false
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.position.copy(threat.pos);
+    ring.lookAt(camera.position);
+    ring.userData.birthTime = animTime;
+    ring.renderOrder = 20;
+    scene.add(ring);
+    explosionObjs.push(ring);
+  }
+
+  // Flash sphere
+  const sphereGeo = new THREE.IcosahedronGeometry(0.8, 1);
+  const sphereMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff, transparent: true, opacity: 0.6, wireframe: true, depthTest: false
+  });
+  const sphere = new THREE.Mesh(sphereGeo, sphereMat);
+  sphere.position.copy(threat.pos);
+  sphere.userData.birthTime = animTime;
+  sphere.renderOrder = 20;
+  scene.add(sphere);
+  explosionObjs.push(sphere);
+
+  // Particle burst
+  const burstCount = 40;
+  const bGeo = new THREE.BufferGeometry();
+  const bPos = new Float32Array(burstCount * 3);
+  for (let i = 0; i < burstCount * 3; i++) bPos[i] = threat.pos.getComponent(i % 3) + (Math.random() - 0.5) * 0.3;
+  bGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
+  const bMat = new THREE.PointsMaterial({ color: 0xff8844, size: 0.15, transparent: true, opacity: 0.8 });
+  const burst = new THREE.Points(bGeo, bMat);
+  burst.userData.birthTime = animTime;
+  burst.userData.velocities = [];
+  for (let i = 0; i < burstCount; i++) {
+    burst.userData.velocities.push(new THREE.Vector3(
+      (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6
+    ));
+  }
+  scene.add(burst);
+  explosionObjs.push(burst);
+
+  hudMessage = 'TARGET DESTROYED';
+  hudMessageTimer = 0;
+  lockState = 'cooldown';
+  cooldownTimer = 0;
+}
+
+// ─── RENDER LOOP ───────────────────────────────────────
+function animate() {
+  const dt = clock.getDelta();
+  animTime += dt;
+
+  updateTelemetry(dt, animTime);
+  updateTargeting(dt);
+
+  // Update explosion particles
+  explosionObjs.forEach(obj => {
+    if (obj.isPoints && obj.userData.velocities) {
+      const pos = obj.geometry.attributes.position;
+      const vels = obj.userData.velocities;
+      for (let i = 0; i < vels.length; i++) {
+        pos.setX(i, pos.getX(i) + vels[i].x * dt);
+        pos.setY(i, pos.getY(i) + vels[i].y * dt);
+        pos.setZ(i, pos.getZ(i) + vels[i].z * dt);
+        vels[i].multiplyScalar(0.96); // drag
+      }
+      pos.needsUpdate = true;
+      const age = animTime - obj.userData.birthTime;
+      obj.material.opacity = Math.max(0, 0.8 - (age / EXPLOSION_DUR) * 0.8);
+    }
+  });
+
+  // Desktop camera
+  if (!renderer.xr.isPresenting) {
+    const q = new THREE.Quaternion();
+    const euler = new THREE.Euler(pitch, yaw, 0, 'YXZ');
+    q.setFromEuler(euler);
+    camera.quaternion.copy(q);
+  }
+
+  // Redraw all HUD canvases
+  hudGroup.traverse(child => {
+    const h = child.userData && child.userData.hud;
+    if (h) {
+      h.draw(h.ctx, h.canvas, animTime);
+      h.tex.needsUpdate = true;
+    }
+  });
+
+  renderer.render(scene, camera);
+
+  // Draw off-screen threat indicators on 2D overlay
+  drawThreatIndicators();
+}
+
+function drawThreatIndicators() {
+  const W = indicatorCanvas.width, H = indicatorCanvas.height;
+  indicatorCtx.clearRect(0, 0, W, H);
+
+  if (renderer.xr.isPresenting) return;
+
+  const ctx = indicatorCtx;
+
+  // ── Position the strip just above the bottom bar ──
+  const barWorldPos = new THREE.Vector3(0, -0.36, -1.85);
+  barWorldPos.applyMatrix4(camera.matrixWorld);
+  const barProj = barWorldPos.clone().project(camera);
+  const barScreenY = (-barProj.y * 0.5 + 0.5) * H;
+
+  const stripY = barScreenY - 22;
+  const stripLeft = W * 0.15;
+  const stripRight = W * 0.85;
+  const stripW = stripRight - stripLeft;
+  const stripCX = (stripLeft + stripRight) / 2;
+
+  // ── Camera heading (yaw in degrees, 0=north) ──
+  const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  // atan2(x, -z) gives heading where -z is "north" in our scene
+  let headingRad = Math.atan2(camFwd.x, -camFwd.z);
+  let headingDeg = ((headingRad * 180 / Math.PI) + 360) % 360;
+
+  // ── Compass strip: show ~180° of the compass centered on heading ──
+  const visibleRange = 180; // degrees visible across the strip
+  const degPerPx = visibleRange / stripW;
+
+  // Clipping region for the strip
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(stripLeft - 2, stripY - 30, stripW + 4, 50);
+  ctx.clip();
+
+  // Faint background bar
+  ctx.fillStyle = 'rgba(0,6,18,0.5)';
+  ctx.fillRect(stripLeft, stripY - 1, stripW, 3);
+
+  // ── Draw degree ticks and labels ──
+  const cardinals = [
+    { deg: 0, label: 'N' }, { deg: 45, label: 'NE' },
+    { deg: 90, label: 'E' }, { deg: 135, label: 'SE' },
+    { deg: 180, label: 'S' }, { deg: 225, label: 'SW' },
+    { deg: 270, label: 'W' }, { deg: 315, label: 'NW' },
+  ];
+
+  // Draw ticks every 5°, labels every 15°, cardinals at their positions
+  for (let deg = 0; deg < 360; deg += 5) {
+    // Offset from current heading (shortest angular distance)
+    let offset = deg - headingDeg;
+    if (offset > 180) offset -= 360;
+    if (offset < -180) offset += 360;
+
+    // Skip if outside visible range
+    if (Math.abs(offset) > visibleRange / 2 + 5) continue;
+
+    const px = stripCX + (offset / visibleRange) * stripW;
+
+    const isMajor = deg % 15 === 0;
+    const isCardinal = cardinals.find(c => c.deg === deg);
+
+    // Tick mark
+    const tickH = isCardinal ? 8 : isMajor ? 6 : 3;
+    ctx.strokeStyle = isCardinal ? '#00d4ff88' : isMajor ? '#00d4ff55' : '#00d4ff22';
+    ctx.lineWidth = isCardinal ? 1.5 : 1;
+    ctx.beginPath();
+    ctx.moveTo(px, stripY - tickH);
+    ctx.lineTo(px, stripY + 1);
+    ctx.stroke();
+
+    // Degree number (every 15°)
+    if (isMajor && !isCardinal) {
+      ctx.fillStyle = '#00d4ff44';
+      ctx.font = '9px "Share Tech Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(deg.toString(), px, stripY - tickH - 4);
+    }
+
+    // Cardinal label
+    if (isCardinal) {
+      ctx.fillStyle = isCardinal.label === 'N' ? '#ff5566' :
+                      isCardinal.label === 'S' ? '#00d4ff' : '#00d4ff99';
+      ctx.font = isCardinal.label.length === 1
+        ? 'bold 12px "Share Tech Mono", monospace'
+        : '10px "Share Tech Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(isCardinal.label, px, stripY - tickH - 5);
+    }
+  }
+
+  // ── Center marker (current heading) ──
+  ctx.fillStyle = '#00d4ff';
+  ctx.beginPath();
+  ctx.moveTo(stripCX, stripY + 3);
+  ctx.lineTo(stripCX - 4, stripY + 9);
+  ctx.lineTo(stripCX + 4, stripY + 9);
+  ctx.closePath();
+  ctx.fill();
+
+  // Heading readout below center marker
+  ctx.fillStyle = '#00d4ffaa';
+  ctx.font = '10px "Share Tech Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(Math.round(headingDeg).toString().padStart(3, '0') + '\u00B0', stripCX, stripY + 19);
+
+  // ── Threat markers on the compass strip ──
+  const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+
+  telemetry.threats.forEach((threat, i) => {
+    if (threat.destroyed) return;
+
+    // Get world-space bearing of threat
+    const toThreat = new THREE.Vector3().copy(threat.pos).sub(camera.position);
+    toThreat.y = 0;
+    toThreat.normalize();
+    const threatBearing = ((Math.atan2(toThreat.x, -toThreat.z) * 180 / Math.PI) + 360) % 360;
+
+    // Angular offset from heading
+    let offset = threatBearing - headingDeg;
+    if (offset > 180) offset -= 360;
+    if (offset < -180) offset += 360;
+
+    // Skip if outside visible range (with a little extra so markers slide off smoothly)
+    if (Math.abs(offset) > visibleRange / 2 + 10) return;
+
+    const px = stripCX + (offset / visibleRange) * stripW;
+
+    const color = threat.type === 'HOSTILE' ? '#ff3344' : '#ff8844';
+    const pulse = 0.5 + Math.sin(animTime * 4 + i * 2) * 0.3;
+    const alpha = 0.6 + pulse * 0.35;
+
+    // Downward chevron
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8;
+
+    ctx.beginPath();
+    ctx.moveTo(px, stripY - 10);       // top tip pointing down toward strip
+    ctx.lineTo(px - 6, stripY - 18);
+    ctx.lineTo(px - 2, stripY - 18);
+    ctx.lineTo(px, stripY - 13);
+    ctx.lineTo(px + 2, stripY - 18);
+    ctx.lineTo(px + 6, stripY - 18);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+
+    // Label above chevron
+    ctx.globalAlpha = alpha * 0.9;
+    ctx.fillStyle = color;
+    ctx.font = '9px "Share Tech Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(threat.label, px, stripY - 22);
+    ctx.restore();
+  });
+
+  // ── Edge fade ──
+  const fadeW = 30;
+  const fadeL = ctx.createLinearGradient(stripLeft, 0, stripLeft + fadeW, 0);
+  fadeL.addColorStop(0, 'rgba(2,8,16,1)');
+  fadeL.addColorStop(1, 'rgba(2,8,16,0)');
+  ctx.fillStyle = fadeL;
+  ctx.fillRect(stripLeft - 2, stripY - 30, fadeW + 2, 50);
+
+  const fadeR = ctx.createLinearGradient(stripRight - fadeW, 0, stripRight, 0);
+  fadeR.addColorStop(0, 'rgba(2,8,16,0)');
+  fadeR.addColorStop(1, 'rgba(2,8,16,1)');
+  ctx.fillStyle = fadeR;
+  ctx.fillRect(stripRight - fadeW, stripY - 30, fadeW + 2, 50);
+
+  ctx.restore(); // pop clip
+}
+
+// ─── START ─────────────────────────────────────────────
+function startDesktop() {
+  if (isRunning) return;
+  isRunning = true;
+  isVRMode = false;
+  document.getElementById('splash').classList.add('hidden');
+  initScene();
+  initDesktopControls();
+  renderer.setAnimationLoop(animate);
+}
+
+async function startVR() {
+  if (isRunning) return;
+  isVRMode = true;
+  if (!navigator.xr) { isVRMode = false; startDesktop(); return; }
+  const supported = await navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
+  if (!supported) { startDesktop(); return; }
+
+  isRunning = true;
+  document.getElementById('splash').classList.add('hidden');
+  initScene();
+
+  try {
+    xrSession = await navigator.xr.requestSession('immersive-vr', {
+      optionalFeatures: ['local-floor', 'bounded-floor']
+    });
+    renderer.xr.setSession(xrSession);
+    renderer.setAnimationLoop(animate);
+    xrSession.addEventListener('end', () => { xrSession = null; });
+  } catch (err) {
+    console.warn('VR session failed:', err);
+    initDesktopControls();
+    renderer.setAnimationLoop(animate);
+  }
+}
+
+document.getElementById('btn-desktop').addEventListener('click', startDesktop);
+document.getElementById('btn-vr').addEventListener('click', startVR);
+</script>
+</body>
+</html>
