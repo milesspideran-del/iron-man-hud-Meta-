@@ -1536,8 +1536,10 @@ function initScene() {
   commsPanel.rotation.y = -edgeRot;
   hudGroup.add(commsPanel);
 
-  // ── Center reticle ──
-  const reticle = makeFlatPanel(512, 512, drawReticle, [0, 0.04, BASE_Z - 0.15], 0.84, 0.84);
+  // ── Center reticle — vertically centered between bars, 15% smaller ──
+  const reticleY = (topBarY + bottomBarY) / 2;
+  const reticleSize = 0.84 * 0.85;
+  const reticle = makeFlatPanel(512, 512, drawReticle, [0, reticleY, BASE_Z - 0.15], reticleSize, reticleSize);
   hudGroup.add(reticle);
 
   // ── World map (upper left) ──
