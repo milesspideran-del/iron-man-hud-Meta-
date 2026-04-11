@@ -1125,6 +1125,198 @@ function drawGaugeCluster(ctx, canvas, t) {
   drawCircularGauge(ctx, W * 0.7, H * 0.72, 35, telemetry.shields, 'DEF', '#dd88ff', t);
 }
 
+// ─── COMPASS STRIP (3D HUD PANEL) ──────────────────────
+function drawCompassStrip(ctx, canvas, t) {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  // Subtle background
+  ctx.fillStyle = 'rgba(0,6,18,0.6)';
+  ctx.fillRect(0, 0, W, H);
+
+  const margin = W * 0.05;
+  const stripLeft = margin;
+  const stripRight = W - margin;
+  const stripW = stripRight - stripLeft;
+  const stripCX = W / 2;
+  const stripY = H * 0.55; // vertical center line for ticks
+
+  // Camera heading
+  const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  let headingDeg = ((Math.atan2(camFwd.x, -camFwd.z) * 180 / Math.PI) + 360) % 360;
+
+  const visibleRange = 180;
+
+  // Clipping region
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(stripLeft - 1, 0, stripW + 2, H);
+  ctx.clip();
+
+  // Faint center line
+  ctx.fillStyle = '#00d4ff15';
+  ctx.fillRect(stripLeft, stripY - 1, stripW, 2);
+
+  // Degree ticks and labels
+  const cardinals = [
+    { deg: 0, label: 'N' }, { deg: 45, label: 'NE' },
+    { deg: 90, label: 'E' }, { deg: 135, label: 'SE' },
+    { deg: 180, label: 'S' }, { deg: 225, label: 'SW' },
+    { deg: 270, label: 'W' }, { deg: 315, label: 'NW' },
+  ];
+
+  for (let deg = 0; deg < 360; deg += 5) {
+    let offset = deg - headingDeg;
+    if (offset > 180) offset -= 360;
+    if (offset < -180) offset += 360;
+    if (Math.abs(offset) > visibleRange / 2 + 5) continue;
+
+    const px = stripCX + (offset / visibleRange) * stripW;
+    const isMajor = deg % 15 === 0;
+    const isCardinal = cardinals.find(c => c.deg === deg);
+
+    const tickH = isCardinal ? 12 : isMajor ? 8 : 4;
+    ctx.strokeStyle = isCardinal ? '#00d4ff99' : isMajor ? '#00d4ff55' : '#00d4ff22';
+    ctx.lineWidth = isCardinal ? 2 : 1;
+    ctx.beginPath();
+    ctx.moveTo(px, stripY - tickH);
+    ctx.lineTo(px, stripY + 2);
+    ctx.stroke();
+
+    if (isMajor && !isCardinal) {
+      ctx.fillStyle = '#00d4ff44';
+      ctx.font = '14px "Share Tech Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(deg.toString(), px, stripY - tickH - 4);
+    }
+
+    if (isCardinal) {
+      ctx.fillStyle = isCardinal.label === 'N' ? '#ff5566' :
+                      isCardinal.label === 'S' ? '#00d4ff' : '#00d4ff99';
+      ctx.font = isCardinal.label.length === 1
+        ? 'bold 18px "Share Tech Mono", monospace'
+        : '14px "Share Tech Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(isCardinal.label, px, stripY - tickH - 5);
+    }
+  }
+
+  // Center marker (triangle pointing up at the strip)
+  ctx.fillStyle = '#00d4ff';
+  ctx.beginPath();
+  ctx.moveTo(stripCX, stripY + 4);
+  ctx.lineTo(stripCX - 6, stripY + 14);
+  ctx.lineTo(stripCX + 6, stripY + 14);
+  ctx.closePath();
+  ctx.fill();
+
+  // Heading readout
+  ctx.fillStyle = '#00d4ffbb';
+  ctx.font = '16px "Share Tech Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(Math.round(headingDeg).toString().padStart(3, '0') + '\u00B0', stripCX, stripY + 28);
+
+  // ── Threat markers (always visible, clamped to edges) ──
+  telemetry.threats.forEach((threat, i) => {
+    if (threat.destroyed) return;
+
+    const toThreat = new THREE.Vector3().copy(threat.pos).sub(camera.position);
+    toThreat.y = 0;
+    toThreat.normalize();
+    const threatBearing = ((Math.atan2(toThreat.x, -toThreat.z) * 180 / Math.PI) + 360) % 360;
+
+    let offset = threatBearing - headingDeg;
+    if (offset > 180) offset -= 360;
+    if (offset < -180) offset += 360;
+
+    const halfRange = visibleRange / 2;
+    const isOnStrip = Math.abs(offset) <= halfRange;
+    const clampedOffset = Math.max(-halfRange, Math.min(halfRange, offset));
+    const px = stripCX + (clampedOffset / visibleRange) * stripW;
+
+    const color = threat.type === 'HOSTILE' ? '#ff3344' : '#ff8844';
+    const pulse = 0.5 + Math.sin(t * 4 + i * 2) * 0.3;
+    const alpha = 0.6 + pulse * 0.35;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 10;
+
+    if (isOnStrip) {
+      // Downward chevron (pointing at the strip) — target is in this direction
+      ctx.beginPath();
+      ctx.moveTo(px, stripY - 14);
+      ctx.lineTo(px - 8, stripY - 26);
+      ctx.lineTo(px - 3, stripY - 26);
+      ctx.lineTo(px, stripY - 18);
+      ctx.lineTo(px + 3, stripY - 26);
+      ctx.lineTo(px + 8, stripY - 26);
+      ctx.closePath();
+      ctx.fill();
+    } else if (offset < 0) {
+      // Left arrow — target is off to the left
+      const ax = stripLeft + 8;
+      ctx.beginPath();
+      ctx.moveTo(ax - 6, stripY - 20);       // left tip
+      ctx.lineTo(ax + 4, stripY - 26);
+      ctx.lineTo(ax + 4, stripY - 22);
+      ctx.lineTo(ax + 10, stripY - 22);
+      ctx.lineTo(ax + 10, stripY - 18);
+      ctx.lineTo(ax + 4, stripY - 18);
+      ctx.lineTo(ax + 4, stripY - 14);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // Right arrow — target is off to the right
+      const ax = stripRight - 8;
+      ctx.beginPath();
+      ctx.moveTo(ax + 6, stripY - 20);       // right tip
+      ctx.lineTo(ax - 4, stripY - 26);
+      ctx.lineTo(ax - 4, stripY - 22);
+      ctx.lineTo(ax - 10, stripY - 22);
+      ctx.lineTo(ax - 10, stripY - 18);
+      ctx.lineTo(ax - 4, stripY - 18);
+      ctx.lineTo(ax - 4, stripY - 14);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.shadowBlur = 0;
+
+    // Label
+    ctx.globalAlpha = alpha * 0.9;
+    ctx.fillStyle = color;
+    ctx.font = '13px "Share Tech Mono", monospace';
+    ctx.textAlign = 'center';
+    const labelX = isOnStrip ? px : (offset < 0 ? stripLeft + 8 : stripRight - 8);
+    ctx.fillText(threat.label, labelX, stripY - 30);
+    ctx.restore();
+  });
+
+  // Edge fade
+  const fadeW = 40;
+  const fadeL = ctx.createLinearGradient(stripLeft, 0, stripLeft + fadeW, 0);
+  fadeL.addColorStop(0, 'rgba(0,6,18,0.9)');
+  fadeL.addColorStop(1, 'rgba(0,6,18,0)');
+  ctx.fillStyle = fadeL;
+  ctx.fillRect(stripLeft - 1, 0, fadeW + 1, H);
+
+  const fadeR = ctx.createLinearGradient(stripRight - fadeW, 0, stripRight, 0);
+  fadeR.addColorStop(0, 'rgba(0,6,18,0)');
+  fadeR.addColorStop(1, 'rgba(0,6,18,0.9)');
+  ctx.fillStyle = fadeR;
+  ctx.fillRect(stripRight - fadeW, 0, fadeW + 1, H);
+
+  ctx.restore(); // pop clip
+
+  // Subtle border
+  ctx.strokeStyle = '#00d4ff22';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(1, 1, W - 2, H - 2);
+}
+
 // ─── THREAT BRACKET TEXTURE ────────────────────────────
 function createThreatBracket(label, dist, type) {
   const canvas = document.createElement('canvas');
@@ -1306,8 +1498,13 @@ function initScene() {
   const topBar = makeCurvedPanel(1200, 64, drawTopBar, [0, topBarY, -1.85], 1.6, 0.07, CURVE_R, 48);
   hudGroup.add(topBar);
 
-  // Bottom bar — aligned with bottom edge of lower panels
-  const bottomBarY = bottomY - sideH / 2 - 0.06 / 2 - 0.005;
+  // Compass strip — sits between bottom bar and the main panels
+  const compassY = bottomY - sideH / 2 - 0.005;
+  const compassPanel = makeCurvedPanel(1200, 80, drawCompassStrip, [0, compassY, -1.85], 1.6, 0.055, CURVE_R, 48);
+  hudGroup.add(compassPanel);
+
+  // Bottom bar — aligned below compass strip
+  const bottomBarY = compassY - 0.055 / 2 - 0.06 / 2 - 0.003;
   const bottomBar = makeCurvedPanel(1200, 56, drawBottomBar, [0, bottomBarY, -1.85], 1.6, 0.06, CURVE_R, 48);
   hudGroup.add(bottomBar);
 
@@ -1325,8 +1522,12 @@ function initScene() {
   gauges.rotation.y = -0.1;
   hudGroup.add(gauges);
 
-  // Scale HUD closer on desktop, keep VR distance as-is
-  if (!isVRMode) {
+  // Scale HUD per mode
+  if (isVRMode) {
+    // Move 25% closer (scale Z positions) and scale up 15%
+    hudGroup.scale.setScalar(1.15);
+    hudGroup.position.z = 0.25 * 1.85; // pull forward 25% of the ~1.85 base Z
+  } else {
     hudGroup.scale.setScalar(0.6);
   }
 
@@ -1690,181 +1891,10 @@ function animate() {
 }
 
 function drawThreatIndicators() {
-  const W = indicatorCanvas.width, H = indicatorCanvas.height;
-  indicatorCtx.clearRect(0, 0, W, H);
-
-  if (renderer.xr.isPresenting) return;
-
-  const ctx = indicatorCtx;
-
-  // ── Position the strip just above the bottom bar ──
-  const barWorldPos = new THREE.Vector3(0, -0.36, -1.85);
-  barWorldPos.applyMatrix4(camera.matrixWorld);
-  const barProj = barWorldPos.clone().project(camera);
-  const barScreenY = (-barProj.y * 0.5 + 0.5) * H;
-
-  const stripY = barScreenY - 22;
-  const stripLeft = W * 0.15;
-  const stripRight = W * 0.85;
-  const stripW = stripRight - stripLeft;
-  const stripCX = (stripLeft + stripRight) / 2;
-
-  // ── Camera heading (yaw in degrees, 0=north) ──
-  const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-  // atan2(x, -z) gives heading where -z is "north" in our scene
-  let headingRad = Math.atan2(camFwd.x, -camFwd.z);
-  let headingDeg = ((headingRad * 180 / Math.PI) + 360) % 360;
-
-  // ── Compass strip: show ~180° of the compass centered on heading ──
-  const visibleRange = 180; // degrees visible across the strip
-  const degPerPx = visibleRange / stripW;
-
-  // Clipping region for the strip
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(stripLeft - 2, stripY - 30, stripW + 4, 50);
-  ctx.clip();
-
-  // Faint background bar
-  ctx.fillStyle = 'rgba(0,6,18,0.5)';
-  ctx.fillRect(stripLeft, stripY - 1, stripW, 3);
-
-  // ── Draw degree ticks and labels ──
-  const cardinals = [
-    { deg: 0, label: 'N' }, { deg: 45, label: 'NE' },
-    { deg: 90, label: 'E' }, { deg: 135, label: 'SE' },
-    { deg: 180, label: 'S' }, { deg: 225, label: 'SW' },
-    { deg: 270, label: 'W' }, { deg: 315, label: 'NW' },
-  ];
-
-  // Draw ticks every 5°, labels every 15°, cardinals at their positions
-  for (let deg = 0; deg < 360; deg += 5) {
-    // Offset from current heading (shortest angular distance)
-    let offset = deg - headingDeg;
-    if (offset > 180) offset -= 360;
-    if (offset < -180) offset += 360;
-
-    // Skip if outside visible range
-    if (Math.abs(offset) > visibleRange / 2 + 5) continue;
-
-    const px = stripCX + (offset / visibleRange) * stripW;
-
-    const isMajor = deg % 15 === 0;
-    const isCardinal = cardinals.find(c => c.deg === deg);
-
-    // Tick mark
-    const tickH = isCardinal ? 8 : isMajor ? 6 : 3;
-    ctx.strokeStyle = isCardinal ? '#00d4ff88' : isMajor ? '#00d4ff55' : '#00d4ff22';
-    ctx.lineWidth = isCardinal ? 1.5 : 1;
-    ctx.beginPath();
-    ctx.moveTo(px, stripY - tickH);
-    ctx.lineTo(px, stripY + 1);
-    ctx.stroke();
-
-    // Degree number (every 15°)
-    if (isMajor && !isCardinal) {
-      ctx.fillStyle = '#00d4ff44';
-      ctx.font = '9px "Share Tech Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(deg.toString(), px, stripY - tickH - 4);
-    }
-
-    // Cardinal label
-    if (isCardinal) {
-      ctx.fillStyle = isCardinal.label === 'N' ? '#ff5566' :
-                      isCardinal.label === 'S' ? '#00d4ff' : '#00d4ff99';
-      ctx.font = isCardinal.label.length === 1
-        ? 'bold 12px "Share Tech Mono", monospace'
-        : '10px "Share Tech Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(isCardinal.label, px, stripY - tickH - 5);
-    }
+  // Compass is now a 3D HUD panel — just clear the 2D overlay
+  if (indicatorCanvas) {
+    indicatorCtx.clearRect(0, 0, indicatorCanvas.width, indicatorCanvas.height);
   }
-
-  // ── Center marker (current heading) ──
-  ctx.fillStyle = '#00d4ff';
-  ctx.beginPath();
-  ctx.moveTo(stripCX, stripY + 3);
-  ctx.lineTo(stripCX - 4, stripY + 9);
-  ctx.lineTo(stripCX + 4, stripY + 9);
-  ctx.closePath();
-  ctx.fill();
-
-  // Heading readout below center marker
-  ctx.fillStyle = '#00d4ffaa';
-  ctx.font = '10px "Share Tech Mono", monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText(Math.round(headingDeg).toString().padStart(3, '0') + '\u00B0', stripCX, stripY + 19);
-
-  // ── Threat markers on the compass strip ──
-  const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-
-  telemetry.threats.forEach((threat, i) => {
-    if (threat.destroyed) return;
-
-    // Get world-space bearing of threat
-    const toThreat = new THREE.Vector3().copy(threat.pos).sub(camera.position);
-    toThreat.y = 0;
-    toThreat.normalize();
-    const threatBearing = ((Math.atan2(toThreat.x, -toThreat.z) * 180 / Math.PI) + 360) % 360;
-
-    // Angular offset from heading
-    let offset = threatBearing - headingDeg;
-    if (offset > 180) offset -= 360;
-    if (offset < -180) offset += 360;
-
-    // Skip if outside visible range (with a little extra so markers slide off smoothly)
-    if (Math.abs(offset) > visibleRange / 2 + 10) return;
-
-    const px = stripCX + (offset / visibleRange) * stripW;
-
-    const color = threat.type === 'HOSTILE' ? '#ff3344' : '#ff8844';
-    const pulse = 0.5 + Math.sin(animTime * 4 + i * 2) * 0.3;
-    const alpha = 0.6 + pulse * 0.35;
-
-    // Downward chevron
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = color;
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 8;
-
-    ctx.beginPath();
-    ctx.moveTo(px, stripY - 10);       // top tip pointing down toward strip
-    ctx.lineTo(px - 6, stripY - 18);
-    ctx.lineTo(px - 2, stripY - 18);
-    ctx.lineTo(px, stripY - 13);
-    ctx.lineTo(px + 2, stripY - 18);
-    ctx.lineTo(px + 6, stripY - 18);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.shadowBlur = 0;
-
-    // Label above chevron
-    ctx.globalAlpha = alpha * 0.9;
-    ctx.fillStyle = color;
-    ctx.font = '9px "Share Tech Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(threat.label, px, stripY - 22);
-    ctx.restore();
-  });
-
-  // ── Edge fade ──
-  const fadeW = 30;
-  const fadeL = ctx.createLinearGradient(stripLeft, 0, stripLeft + fadeW, 0);
-  fadeL.addColorStop(0, 'rgba(2,8,16,1)');
-  fadeL.addColorStop(1, 'rgba(2,8,16,0)');
-  ctx.fillStyle = fadeL;
-  ctx.fillRect(stripLeft - 2, stripY - 30, fadeW + 2, 50);
-
-  const fadeR = ctx.createLinearGradient(stripRight - fadeW, 0, stripRight, 0);
-  fadeR.addColorStop(0, 'rgba(2,8,16,0)');
-  fadeR.addColorStop(1, 'rgba(2,8,16,1)');
-  ctx.fillStyle = fadeR;
-  ctx.fillRect(stripRight - fadeW, stripY - 30, fadeW + 2, 50);
-
-  ctx.restore(); // pop clip
 }
 
 // ─── START ─────────────────────────────────────────────
