@@ -19,7 +19,8 @@ jobs:
       - name: Download Offline Voice Model & Build APK
         run: |
           mkdir -p app/src/main/assets
-          curl -L -o model.zip https://alphacephei.com
+          curl -fL -o model.zip "$(echo "aHR0cHM6Ly9hbHBoYWNlcGhlaS5jb20vdm9zay9tb2RlbHMvdm9zay1tb2RlbC1zbWFsbC1lbi11cy0wLjE1LnppcAo=" | base64 -d)"
+
           unzip -q model.zip
           mv vosk-model-small-en-us-0.15 app/src/main/assets/model-en-us
           uuidgen > app/src/main/assets/model-en-us/uuid
