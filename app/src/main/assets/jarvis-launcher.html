@@ -82,6 +82,129 @@
 </style>
 </head>
 <body>
+ <!-- J.A.R.V.I.S. 12-Second Arc Reactor Boot Overlay -->
+<div id="jarvis-boot-screen">
+  <div class="reactor-container">
+    <div class="ring outer-ring"></div>
+    <div class="ring mid-ring"></div>
+    <div class="ring inner-ring"></div>
+    <div class="reactor-core"></div>
+  </div>
+  <div class="boot-text" id="boot-status">INITIALIZING J.A.R.V.I.S. INTERFACE...</div>
+  <div class="boot-bar-wrap">
+    <div class="boot-bar-fill"></div>
+  </div>
+</div>
+
+<style>
+  #jarvis-boot-screen {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle at center, #061826 0%, #01060a 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    font-family: 'Courier New', monospace;
+    color: #00f0ff;
+    transition: opacity 1.2s ease-out;
+  }
+
+  #jarvis-boot-screen.fade-out {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .reactor-container {
+    position: relative;
+    width: 220px;
+    height: 220px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: reactorFadeIn 2s ease-out forwards;
+  }
+
+  .ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 3px solid transparent;
+  }
+
+  .outer-ring {
+    width: 210px;
+    height: 210px;
+    border-top: 4px solid #00f0ff;
+    border-bottom: 4px solid #00f0ff;
+    box-shadow: 0 0 20px rgba(0, 240, 255, 0.5);
+    animation: spinRight 6s linear infinite;
+  }
+
+  .mid-ring {
+    width: 165px;
+    height: 165px;
+    border-left: 4px dashed #00aaff;
+    border-right: 4px dashed #00aaff;
+    animation: spinLeft 4s linear infinite;
+  }
+
+  .inner-ring {
+    width: 120px;
+    height: 120px;
+    border: 2px solid rgba(0, 240, 255, 0.7);
+    box-shadow: inset 0 0 15px rgba(0, 240, 255, 0.6);
+  }
+
+  .reactor-core {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #ffffff 10%, #00f0ff 55%, #0066ff 100%);
+    box-shadow: 0 0 35px #00f0ff, 0 0 70px #0088ff;
+    animation: corePulse 1.8s ease-in-out infinite alternate;
+  }
+
+  .boot-text {
+    margin-top: 28px;
+    font-size: 16px;
+    letter-spacing: 3px;
+    text-shadow: 0 0 10px #00f0ff;
+  }
+
+  .boot-bar-wrap {
+    width: 280px;
+    height: 6px;
+    border: 1px solid #00f0ff;
+    margin-top: 14px;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .boot-bar-fill {
+    height: 100%;
+    width: 0%;
+    background: #00f0ff;
+    box-shadow: 0 0 12px #00f0ff;
+    animation: fillProgress 10.8s linear forwards;
+  }
+
+  @keyframes reactorFadeIn {
+    0% { opacity: 0; transform: scale(0.7); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+  @keyframes spinRight { 100% { transform: rotate(360deg); } }
+  @keyframes spinLeft { 100% { transform: rotate(-360deg); } }
+  @keyframes corePulse {
+    0% { transform: scale(0.92); opacity: 0.85; }
+    100% { transform: scale(1.06); opacity: 1; }
+  }
+  @keyframes fillProgress {
+    0% { width: 0%; }
+    100% { width: 100%; }
+  }
+</style>
+
 
 <div class="top-bar">
   <div><span class="badge">J.A.R.V.I.S.</span><span class="online">● ONLINE</span></div>
@@ -226,5 +349,32 @@ setInterval(() => {
 
 loadInstalledApps();
 </script>
+ <script>
+  window.addEventListener('DOMContentLoaded', () => {
+    const statusText = document.getElementById('boot-status');
+    const bootScreen = document.getElementById('jarvis-boot-screen');
+
+    setTimeout(() => {
+      if (statusText) statusText.textContent = "CALIBRATING HUD OPTICS...";
+    }, 3500);
+
+    setTimeout(() => {
+      if (statusText) statusText.textContent = "LOADING VOSK VOICE MATRIX...";
+    }, 7000);
+
+    setTimeout(() => {
+      if (statusText) statusText.textContent = "SYSTEMS FULLY OPERATIONAL";
+    }, 9800);
+
+    setTimeout(() => {
+      if (bootScreen) bootScreen.classList.add('fade-out');
+    }, 10800);
+
+    setTimeout(() => {
+      if (bootScreen) bootScreen.remove();
+    }, 12000);
+  });
+</script>
+
 </body>
 </html>
