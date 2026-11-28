@@ -52,7 +52,6 @@ public class MainActivity extends Activity implements RecognitionListener {
         webView.loadUrl("file:///android_asset/jarvis-launcher.html");
         setContentView(webView);
 
-        // Unpack the bundled offline English voice model
         StorageService.unpack(this, "model-en-us", "model",
             unpackedModel -> {
                 this.model = unpackedModel;
@@ -62,8 +61,6 @@ public class MainActivity extends Activity implements RecognitionListener {
         );
     }
 
-    @Override
-    public void onPartialResult(String hypothesis) {}
     @Override
     public void onPartialResult(String hypothesis) {
         try {
@@ -90,7 +87,6 @@ public class MainActivity extends Activity implements RecognitionListener {
         } catch (Exception ignored) {}
     }
 
-    
     @Override
     public void onFinalResult(String hypothesis) {
         onResult(hypothesis);
