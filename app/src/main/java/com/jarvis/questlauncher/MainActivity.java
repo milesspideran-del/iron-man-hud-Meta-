@@ -26,10 +26,14 @@ public class MainActivity extends Activity implements RecognitionListener {
     private TextToSpeech tts;
     private Model model;
     private SpeechService speechService;
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        MediaPlayer bootPlayer = MediaPlayer.create(this, R.raw.jarvis_boot);
+        if (bootPlayer != null) {
+            bootPlayer.setOnCompletionListener(player -> player.release());
+            bootPlayer.start();
+        }
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 100);
