@@ -13,6 +13,9 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
       - name: Build APK
         run: |
           mkdir -p app/src/main
@@ -42,11 +45,11 @@ jobs:
           }
           android {
               namespace 'com.jarvis.questlauncher'
-              compileSdk 33
+              compileSdk 34
               defaultConfig {
                   applicationId "com.jarvis.questlauncher"
                   minSdk 29
-                  targetSdk 33
+                  targetSdk 34
                   versionCode 1
                   versionName "1.0"
               }
@@ -74,14 +77,13 @@ jobs:
 
           cat << 'EOF' > build.gradle
           plugins {
-              id 'com.android.application' version '8.1.4' apply false
+              id 'com.android.application' version '8.5.2' apply false
           }
           EOF
 
           sed -i 's/^[[:space:]]*//' app/src/main/AndroidManifest.xml
           echo "android.useAndroidX=true" > gradle.properties
-          gradle wrapper --gradle-version 8.4
-          ./gradlew assembleDebug
+          gradle assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
