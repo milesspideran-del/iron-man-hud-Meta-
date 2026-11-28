@@ -18,7 +18,7 @@ jobs:
           gradle-version: '8.7'
       - name: Build APK
         run: |
-          sed -i 's|http://android.com|http://android.com|g' app/src/main/AndroidManifest.xml
+          sed -i 's|android.com|:schemas.android.com'"/apk/res/android"'|g' app/src/main/AndroidManifest.xml
           echo "android.useAndroidX=true" > gradle.properties
           printf 'pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\nrootProject.name = "JarvisLauncher"\ninclude ":app"\n' > settings.gradle
           printf 'plugins { id "com.android.application" version "8.5.2" apply false }\n' > build.gradle
