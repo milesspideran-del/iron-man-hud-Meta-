@@ -453,6 +453,59 @@ loadInstalledApps();
 function loadSimulation() {
   window.location.href = "ironman-hud.html";
 }
+<script>
+  const GEMINI_API_KEY = "AQ.Ab8RN6KxY8Yy8lZ7PVZl7fWk-scDoY-wvcNht9hi63A6Y4rlEw";
 
+  async function askJarvis(userCommand) {
+    const host = "https://googleapis.com";
+    const path = "/v1beta/models/gemma-3-4b-it:generateContent?key=";
+    const url = host + path + GEMINI_API_KEY;
+
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: "System Instruction: You are J.A.R.V.I.S., Tony Stark's AI assistant. Address the user as Sir. Keep replies calm, helpful, and under two sentences.\n\nUser Command: " + userCommand
+                }
+              ]
+            }
+          ],
+          generationConfig: {
+            maxOutputTokens: 100
+          }
+        })
+      });
+
+      const data = await response.json();
+
+      if (data.candidates && data.candidates.length > 0) {
+        const reply = data.candidates.content.parts.text;
+        console.log("J.A.R.V.I.S.:", reply);
+        speakJarvis(reply);
+        return reply;
+      } else {
+        speakJarvis("Systems offline, Sir. Please verify the API key.");
+      }
+    } catch (error) {
+      console.error("JARVIS Error:", error);
+      speakJarvis("Unable to connect to the network, Sir.");
+    }
+  }
+
+  function speakJarvis(text) {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 1.05;
+    utterance.pitch = 0.9;
+    window.speechSynthesis.speak(utterance);
+  }
+</script>
+ 
 </body>
 </html>
