@@ -64,6 +64,16 @@ public class MainActivity extends Activity implements RecognitionListener {
 
     @Override
     public void onPartialResult(String hypothesis) {}
+    @Override
+    public void onPartialResult(String hypothesis) {
+        try {
+            String partial = new JSONObject(hypothesis).optString("partial", "").trim();
+            if (!partial.isEmpty()) {
+                String safe = partial.replace("'", "\\'");
+                runOnUiThread(() -> webView.evaluateJavascript("document.getElementById('status').textContent='Hearing: " + safe + "...'", null));
+            }
+        } catch (Exception ignored) {}
+    }
 
     @Override
     public void onResult(String hypothesis) {
@@ -75,11 +85,12 @@ public class MainActivity extends Activity implements RecognitionListener {
                     speechService = null;
                 }
                 String safe = text.replace("'", "\\'");
-                webView.evaluateJavascript("handleVoiceCommand('" + safe + "')", null);
+                runOnUiThread(() -> webView.evaluateJavascript("handleVoiceCommand('" + safe + "')", null));
             }
         } catch (Exception ignored) {}
     }
 
+    
     @Override
     public void onFinalResult(String hypothesis) {
         onResult(hypothesis);
