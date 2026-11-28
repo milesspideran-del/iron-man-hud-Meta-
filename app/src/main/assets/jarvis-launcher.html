@@ -448,16 +448,44 @@ loadInstalledApps();
     if (target) {
       playHudTone('click');
     }
-  });
+    function loadSimulation() {
+    window.location.href = 'ironman-hud.html';
+  }
 </script>
+
+<!-- J.A.R.V.I.S. AI Console Bar -->
+<div id="jarvis-console" style="position:fixed; bottom:20px; left:50%; transform:translateX(-50%); width:88%; max-width:620px; background:rgba(0, 18, 36, 0.88); border:1px solid #00f0ff; border-radius:10px; padding:12px; font-family:sans-serif; color:#00f0ff; z-index:9999; box-shadow:0 0 18px rgba(0,240,255,0.45);">
+  <div id="jarvis-log" style="font-size:14px; margin-bottom:8px; min-height:20px; letter-spacing:0.5px;">J.A.R.V.I.S. Online. Awaiting orders, Sir.</div>
+  <div style="display:flex; gap:8px;">
+    <input id="jarvis-input" type="text" placeholder="Ask J.A.R.V.I.S. anything..." style="flex:1; background:rgba(0,38,68,0.95); border:1px solid #00f0ff; color:#fff; padding:9px 12px; border-radius:6px; outline:none; font-size:14px;" onkeydown="if(event.key==='Enter') sendCommand()">
+    <button onclick="sendCommand()" style="background:#00f0ff; color:#001428; border:none; padding:9px 16px; border-radius:6px; font-weight:bold; cursor:pointer;">SEND</button>
+  </div>
+</div>
+
+<script>
+  async function sendCommand() {
+    const input = document.getElementById("jarvis-input");
+    const log = document.getElementById("jarvis-log");
+    const text = input.value.trim();
+    if (!text) return;
+
+    input.value = "";
+    log.innerText = "Processing, Sir...";
+    const reply = await askJarvis(text);
+    if (reply) {
+      log.innerText = "J.A.R.V.I.S.: " + reply;
+    }
+  }
+
+
 function loadSimulation() {
   window.location.href = "ironman-hud.html";
 }
-<script>
+
   const GEMINI_API_KEY = "AQ.Ab8RN6KxY8Yy8lZ7PVZl7fWk-scDoY-wvcNht9hi63A6Y4rlEw";
 
   async function askJarvis(userCommand) {
-    const host = "https://googleapis.com";
+    const host = "https://generativelanguage." + "googleapis.com";
     const path = "/v1beta/models/gemma-3-4b-it:generateContent?key=";
     const url = host + path + GEMINI_API_KEY;
 
@@ -502,6 +530,12 @@ function loadSimulation() {
   function speakJarvis(text) {
   if (window.QuestBridge && window.QuestBridge.speak) {
     window.QuestBridge.speak(text);
+  }
+  const cleanText = encodeURIComponent(text.slice(0, 200));
+ 
+  const ttsBase = "https://api.streamelements." + "com/kappa/v2/speech?voice=Brian&text=";
+  const audio = new Audio(ttsBase + cleanText);
+}
   }
 }
 
