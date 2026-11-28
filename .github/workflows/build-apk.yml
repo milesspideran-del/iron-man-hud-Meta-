@@ -16,12 +16,13 @@ jobs:
       - name: Generate Clean Android Files & Build APK
         run: |
           mkdir -p app/src/main
-          printf '<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://android.com">\n  <uses-permission android:name="android.permission.INTERNET" />\n  <uses-permission android:name="android.permission.RECORD_AUDIO" />\n  <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />\n  <application android:label="J.A.R.V.I.S. Launcher" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">\n    <activity android:name="com.jarvis.questlauncher.MainActivity" android:exported="true" android:screenOrientation="landscape">\n      <intent-filter>\n        <action android:name="android.intent.action.MAIN" />\n        <category android:name="android.intent.category.LAUNCHER" />\n      </intent-filter>\n    </activity>\n  </application>\n</manifest>\n' > app/src/main/AndroidManifest.xml
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://android.com">\n  <uses-permission android:name="android.permission.INTERNET" />\n  <uses-permission android:name="android.permission.RECORD_AUDIO" />\n  <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />\n  <application android:label="J.A.R.V.I.S. Launcher">\n    <activity android:name="com.jarvis.questlauncher.MainActivity" android:exported="true" android:screenOrientation="landscape">\n      <intent-filter>\n        <action android:name="android.intent.action.MAIN" />\n        <category android:name="android.intent.category.LAUNCHER" />\n      </intent-filter>\n    </activity>\n  </application>\n</manifest>\n' > app/src/main/AndroidManifest.xml
+          printf 'plugins {\n  id "com.android.application"\n}\nandroid {\n  namespace "com.jarvis.questlauncher"\n  compileSdk 33\n  defaultConfig {\n    applicationId "com.jarvis.questlauncher"\n    minSdk 29\n    targetSdk 33\n    versionCode 1\n    versionName "1.0"\n  }\n}\n' > app/build.gradle
           printf 'pluginManagement {\n  repositories {\n    google()\n    mavenCentral()\n    gradlePluginPortal()\n  }\n}\ndependencyResolutionManagement {\n  repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)\n  repositories {\n    google()\n    mavenCentral()\n  }\n}\nrootProject.name = "JarvisLauncher"\ninclude ":app"\n' > settings.gradle
-          printf 'plugins {\n  id "com.android.application" version "8.2.2" apply false\n}\n' > build.gradle
+          printf 'plugins {\n  id "com.android.application" version "8.1.4" apply false\n}\n' > build.gradle
           echo "android.useAndroidX=true" > gradle.properties
-          gradle wrapper --gradle-version 8.5
-          ./gradlew assembleDebug
+          gradle wrapper --gradle-version 8.4
+          ./gradlew assembleDebug --info
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
