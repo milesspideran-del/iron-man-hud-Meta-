@@ -1965,6 +1965,81 @@ async function startVR() {
 
 document.getElementById('btn-desktop').addEventListener('click', startDesktop);
 document.getElementById('btn-vr').addEventListener('click', startVR);
+// === INTERACTIVE 3D APP-GRID PANEL ===
+const WEB_APPS = [
+  { name: "YOUTUBE", url: "https://youtube.com", color: "#ff3b30" },
+  { name: "DISCORD", url: "https://discord.com", color: "#5865f2" },
+  { name: "SPOTIFY", url: "https://spotify.com", color: "#1db954" },
+  { name: "XBOX CLOUD", url: "https://xbox.com", color: "#107c10" },
+  { name: "GOOGLE", url: "https://google.com", color: "#00f0ff" },
+  { name: "CUSTOM URL", url: "https://github.com", color: "#ffaa00" }
+];
+
+const appGridGroup = new THREE.Group();
+appGridGroup.position.set(0.85, -0.15, -1.35);
+appGridGroup.rotation.y = -0.45;
+scene.add(appGridGroup);
+
+const appTiles = [];
+const cols = 2;
+const tileW = 0.38;
+const tileH = 0.14;
+const gap = 0.04;
+
+WEB_APPS.forEach((app, index) => {
+  const col = index % cols;
+  const row = Math.floor(index / cols);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = 'rgba(0, 18, 36, 0.88)';
+  ctx.fillRect(0, 0, 512, 192);
+  ctx.strokeStyle = app.color;
+  ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, 502, 182);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 44px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(app.name, 256, 112);
+
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(tileW, tileH),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true })
+  );
+
+  mesh.position.set(
+    (col - (cols - 1) / 2) * (tileW + gap),
+    -row * (tileH + gap),
+    0
+  );
+  mesh.userData = { url: app.url, name: app.name };
+
+  appGridGroup.add(mesh);
+  appTiles.push(mesh);
+});
+
+const gridRaycaster = new THREE.Raycaster();
+const gridMatrix = new THREE.Matrix4();
+for (let i = 0; i < 2; i++) {
+  const controller = renderer.xr.getController(i);
+  controller.addEventListener('selectstart', () => {
+    gridMatrix.identity().extractRotation(controller.matrixWorld);
+    gridRaycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
+    gridRaycaster.ray.direction.set(0, 0, -1).applyMatrix4(gridMatrix);
+
+    const hits = gridRaycaster.intersectObjects(appTiles);
+    if (hits.length > 0) {
+      window.open(hits[0].object.userData.url, '_blank');
+    }
+  });
+  scene.add(controller);
+}
+
+
 </script>
 </body>
 </html>
