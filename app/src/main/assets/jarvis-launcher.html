@@ -478,13 +478,18 @@ loadInstalledApps();
   async function askJarvis(userCommand) {
     const log = document.getElementById("jarvis-log");
     const host = "https://generativelanguage." + "googleapis.com";
-    const path = "/v1beta/models/gemma-3-4b-it:generateContent?key=";
-    const url = host + path + GEMINI_API_KEY;
+    const path = "/v1beta/models/gemma-3-4b-it:generateContent";
+const url = host + path;
 
+  
     try {
       const response = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": GEMINI_API_KEY
+      
+       
         body: JSON.stringify({
           contents: [
             {
