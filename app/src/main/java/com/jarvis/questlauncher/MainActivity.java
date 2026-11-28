@@ -145,7 +145,31 @@ public class MainActivity extends Activity implements RecognitionListener {
                         speechService.stop();
                         speechService = null;
                     }
-                    Recognizer rec = new Recognizer(model, 16000.0f);
+
+                    JSONArray vocab = new JSONArray();
+                    vocab.put("open");
+                    vocab.put("launch");
+                    vocab.put("start");
+                    vocab.put("jarvis");
+                    vocab.put("lightning");
+                    vocab.put("browser");
+                    vocab.put("youtube");
+                    vocab.put("discord");
+                    vocab.put("spotify");
+                    vocab.put("settings");
+                    vocab.put("files");
+
+                    PackageManager pm = getPackageManager();
+                    for (ApplicationInfo app : pm.getInstalledApplications(PackageManager.GET_META_DATA)) {
+                        if (pm.getLaunchIntentForPackage(app.packageName) != null) {
+                            String clean = pm.getApplicationLabel(app).toString()
+                                .toLowerCase().replaceAll("[^a-z0-9 ]", " ").trim();
+                            if (!clean.isEmpty()) vocab.put(clean);
+                        }
+                    }
+                    vocab.put("[unk]");
+
+                    Recognizer rec = new Recognizer(model, 16000.0f, vocab.toString());
                     speechService = new SpeechService(rec, 16000.0f);
                     speechService.startListening(MainActivity.this);
                     webView.evaluateJavascript("document.getElementById('status').textContent='Listening... Speak now'", null);
