@@ -375,6 +375,67 @@ loadInstalledApps();
     }, 12000);
   });
 </script>
+<script>
+  // J.A.R.V.I.S. Built-In Sci-Fi HUD Sound Synthesizer (Zero Audio Files Needed)
+  const hudAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+  function playHudTone(type) {
+    if (hudAudioCtx.state === 'suspended') {
+      hudAudioCtx.resume();
+    }
+
+    const osc = hudAudioCtx.createOscillator();
+    const gain = hudAudioCtx.createGain();
+    const now = hudAudioCtx.currentTime;
+
+    if (type === 'hover') {
+      // Subtle, ultra-short holographic tick when pointing at an icon
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1200, now);
+      osc.frequency.exponentialRampToValueAtTime(1600, now + 0.03);
+      gain.gain.setValueAtTime(0.05, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+      osc.connect(gain);
+      gain.connect(hudAudioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.04);
+    } else if (type === 'click') {
+      // Crisp two-stage Iron Man HUD confirmation chirp
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(750, now);
+      osc.frequency.exponentialRampToValueAtTime(1450, now + 0.08);
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.connect(gain);
+      gain.connect(hudAudioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    }
+  }
+
+  // Automatically attach hover & click sounds to all buttons, links, and app tiles
+  document.addEventListener('pointerover', (e) => {
+    const target = e.target.closest('button, a, .app-card, .app-item, [onclick]');
+    if (target && !target.dataset.hudHovered) {
+      target.dataset.hudHovered = 'true';
+      playHudTone('hover');
+    }
+  });
+
+  document.addEventListener('pointerout', (e) => {
+    const target = e.target.closest('button, a, .app-card, .app-item, [onclick]');
+    if (target) {
+      delete target.dataset.hudHovered;
+    }
+  });
+
+  document.addEventListener('pointerdown', (e) => {
+    const target = e.target.closest('button, a, .app-card, .app-item, [onclick]');
+    if (target) {
+      playHudTone('click');
+    }
+  });
+</script>
 
 </body>
 </html>
