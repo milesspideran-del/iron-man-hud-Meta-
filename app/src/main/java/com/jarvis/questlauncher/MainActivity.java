@@ -6,7 +6,6 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
-import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
@@ -14,14 +13,19 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import java.util.ArrayList;
+import org.vosk.Model;
+import org.vosk.Recognizer;
+import org.vosk.android.RecognitionListener;
+import org.vosk.android.SpeechService;
+import org.vosk.android.StorageService;
 import java.util.List;
 import java.util.Locale;
 
-public class MainActivity extends Activity {
+public class MainActivity extends Activity implements RecognitionListener {
     private WebView webView;
     private TextToSpeech tts;
-    private static final int VOICE_REQ = 1001;
+    private Model model;
+    private SpeechService speechService;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -47,17 +51,50 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new QuestBridge(), "QuestBridge");
         webView.loadUrl("file:///android_asset/jarvis-launcher.html");
         setContentView(webView);
+
+        // Unpack the bundled offline English voice model
+        StorageService.unpack(this, "model-en-us", "model",
+            unpackedModel -> {
+                this.model = unpackedModel;
+                runOnUiThread(() -> webView.evaluateJavascript("document.getElementById('status').textContent='J.A.R.V.I.S. Voice Ready'", null));
+            },
+            exception -> runOnUiThread(() -> webView.evaluateJavascript("document.getElementById('status').textContent='Voice model load error'", null))
+        );
     }
 
     @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == VOICE_REQ && resultCode == RESULT_OK && data != null) {
-            ArrayList<String> results = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            if (results != null && !results.isEmpty()) {
-                String text = results.get(0).replace("'", "\\'");
-                webView.evaluateJavascript("handleVoiceCommand('" + text + "')", null);
+    public void onPartialResult(String hypothesis) {}
+
+    @Override
+    public void onResult(String hypothesis) {
+        try {
+            String text = new JSONObject(hypothesis).optString("text", "").trim();
+            if (!text.isEmpty()) {
+                if (speechService != null) {
+                    speechService.stop();
+                    speechService = null;
+                }
+                String safe = text.replace("'", "\\'");
+                webView.evaluateJavascript("handleVoiceCommand('" + safe + "')", null);
             }
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    public void onFinalResult(String hypothesis) {
+        onResult(hypothesis);
+    }
+
+    @Override
+    public void onError(Exception e) {
+        runOnUiThread(() -> webView.evaluateJavascript("document.getElementById('status').textContent='Mic error - check permissions'", null));
+    }
+
+    @Override
+    public void onTimeout() {
+        if (speechService != null) {
+            speechService.stop();
+            speechService = null;
         }
     }
 
@@ -91,14 +128,24 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void listenVoice() {
-            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "J.A.R.V.I.S. Listening...");
-            try {
-                startActivityForResult(intent, VOICE_REQ);
-            } catch (Exception e) {
-                runOnUiThread(() -> webView.evaluateJavascript("document.getElementById('status').textContent='Voice engine missing on OS'", null));
-            }
+            runOnUiThread(() -> {
+                if (model == null) {
+                    webView.evaluateJavascript("document.getElementById('status').textContent='Loading voice engine...'", null);
+                    return;
+                }
+                try {
+                    if (speechService != null) {
+                        speechService.stop();
+                        speechService = null;
+                    }
+                    Recognizer rec = new Recognizer(model, 16000.0f);
+                    speechService = new SpeechService(rec, 16000.0f);
+                    speechService.startListening(MainActivity.this);
+                    webView.evaluateJavascript("document.getElementById('status').textContent='Listening... Speak now'", null);
+                } catch (Exception e) {
+                    webView.evaluateJavascript("document.getElementById('status').textContent='Allow Mic in Quest Settings'", null);
+                }
+            });
         }
 
         @JavascriptInterface
