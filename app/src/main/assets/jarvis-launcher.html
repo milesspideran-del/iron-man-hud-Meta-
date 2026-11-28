@@ -183,28 +183,30 @@ function toggleDrawer() {
 }
 
 function startVoice() {
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRec) {
+  if (window.QuestBridge && window.QuestBridge.listenVoice) {
+    document.getElementById("status").textContent = "Listening to command...";
+    window.QuestBridge.listenVoice();
+  } else {
     document.getElementById("status").textContent = "Voice unavailable";
-    return;
   }
-  const rec = new SpeechRec();
-  rec.lang = "en-US";
-  document.getElementById("status").textContent = "Listening to command...";
-  rec.onresult = (e) => {
-    const spoken = e.results[0][0].transcript.toLowerCase();
-    document.getElementById("status").textContent = `Heard: "${spoken}"`;
-    const target = spoken.replace(/^(jarvis|cyber|open|launch|start)\s+/g, "").trim();
+}
 
-    const dockMatch = DOCK_APPS.find(a => target.includes(a.name.toLowerCase()));
-    if (dockMatch) {
-      if (dockMatch.url) return window.open(dockMatch.url, "_blank");
-      if (dockMatch.pkg) return launchPkg(dockMatch.pkg, dockMatch.name);
-    }
-    const appMatch = installedApps.find(a => a.name.toLowerCase().includes(target));
-    if (appMatch) launchPkg(appMatch.pkg, appMatch.name);
-  };
-  rec.start();
+function handleVoiceCommand(spokenRaw) {
+  const spoken = spokenRaw.toLowerCase();
+  document.getElementById("status").textContent = `Heard: "${spoken}"`;
+  const target = spoken.replace(/^(jarvis|cyber|open|launch|start)\s+/g, "").trim();
+
+  const dockMatch = DOCK_APPS.find(a => target.includes(a.name.toLowerCase()));
+  if (dockMatch) {
+    if (window.QuestBridge.speak) window.QuestBridge.speak(`Opening ${dockMatch.name}`);
+    if (dockMatch.url) return window.open(dockMatch.url, "_blank");
+    if (dockMatch.pkg) return launchPkg(dockMatch.pkg, dockMatch.name);
+  }
+  const appMatch = installedApps.find(a => a.name.toLowerCase().includes(target));
+  if (appMatch) {
+    if (window.QuestBridge.speak) window.QuestBridge.speak(`Launching ${appMatch.name}`);
+    launchPkg(appMatch.pkg, appMatch.name);
+  }
 }
 
 setInterval(() => {
