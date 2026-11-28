@@ -485,7 +485,8 @@ function loadSimulation() {
       const data = await response.json();
 
       if (data.candidates && data.candidates.length > 0) {
-        const reply = data.candidates.content.parts.text;
+        const reply = data`candidates`content.parts.text;
+
         console.log("J.A.R.V.I.S.:", reply);
         speakJarvis(reply);
         return reply;
@@ -499,11 +500,11 @@ function loadSimulation() {
   }
 
   function speakJarvis(text) {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = 1.05;
-    utterance.pitch = 0.9;
-    window.speechSynthesis.speak(utterance);
+  if (window.QuestBridge && window.QuestBridge.speak) {
+    window.QuestBridge.speak(text);
+  }
+}
+
   }
 </script>
  
