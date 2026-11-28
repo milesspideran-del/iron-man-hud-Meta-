@@ -192,20 +192,31 @@ function startVoice() {
 }
 
 function handleVoiceCommand(spokenRaw) {
-  const spoken = spokenRaw.toLowerCase();
+  const spoken = spokenRaw.toLowerCase().replace(/\[unk\]/g, "").trim();
   document.getElementById("status").textContent = `Heard: "${spoken}"`;
   const target = spoken.replace(/^(jarvis|cyber|open|launch|start)\s+/g, "").trim();
+  if (!target) return;
 
-  const dockMatch = DOCK_APPS.find(a => target.includes(a.name.toLowerCase()));
+  const dockMatch = DOCK_APPS.find(a =>
+    target.includes(a.name.toLowerCase()) || a.name.toLowerCase().includes(target)
+  );
   if (dockMatch) {
     if (window.QuestBridge.speak) window.QuestBridge.speak(`Opening ${dockMatch.name}`);
     if (dockMatch.url) return window.open(dockMatch.url, "_blank");
     if (dockMatch.pkg) return launchPkg(dockMatch.pkg, dockMatch.name);
   }
-  const appMatch = installedApps.find(a => a.name.toLowerCase().includes(target));
+
+  const words = target.split(/\s+/).filter(w => w.length > 2);
+  const appMatch = installedApps.find(a => {
+    const appName = a.name.toLowerCase();
+    return appName.includes(target) || target.includes(appName) || words.some(w => appName.includes(w));
+  });
+
   if (appMatch) {
     if (window.QuestBridge.speak) window.QuestBridge.speak(`Launching ${appMatch.name}`);
     launchPkg(appMatch.pkg, appMatch.name);
+  } else if (window.QuestBridge.speak) {
+    window.QuestBridge.speak(`I could not find ${target}`);
   }
 }
 
