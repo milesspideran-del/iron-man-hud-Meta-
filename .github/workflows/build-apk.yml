@@ -19,25 +19,24 @@ jobs:
       - name: Build APK
         run: |
           mkdir -p app/src/main
-          cat << 'EOF' > app/src/main/AndroidManifest.xml
-          <?xml version="1.0" encoding="utf-8"?>
+          python3 -c '
+          a = "android:"
+          xml = f"""<?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://android.com">
-              <uses-permission android:name="android.permission.INTERNET" />
-              <uses-permission android:name="android.permission.RECORD_AUDIO" />
-              <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
-              <application android:label="J.A.R.V.I.S. Launcher">
-                  <activity
-                      android:name="com.jarvis.questlauncher.MainActivity"
-                      android:exported="true"
-                      android:screenOrientation="landscape">
+              <uses-permission {a}name="android.permission.INTERNET" />
+              <uses-permission {a}name="android.permission.RECORD_AUDIO" />
+              <uses-permission {a}name="android.permission.QUERY_ALL_PACKAGES" />
+              <application {a}label="J.A.R.V.I.S. Launcher">
+                  <activity {a}name="com.jarvis.questlauncher.MainActivity" {a}exported="true" {a}screenOrientation="landscape">
                       <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
+                          <action {a}name="android.intent.action.MAIN" />
+                          <category {a}name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
               </application>
-          </manifest>
-          EOF
+          </manifest>"""
+          open("app/src/main/AndroidManifest.xml", "w").write("\n".join(l.strip() for l in xml.splitlines()))
+          '
 
           cat << 'EOF' > app/build.gradle
           plugins {
@@ -81,7 +80,6 @@ jobs:
           }
           EOF
 
-          sed -i 's/^[[:space:]]*//' app/src/main/AndroidManifest.xml
           echo "android.useAndroidX=true" > gradle.properties
           gradle assembleDebug
       - name: Upload APK
