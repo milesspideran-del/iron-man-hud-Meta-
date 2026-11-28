@@ -13,11 +13,36 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
       - name: Initialize Gradle & Build APK
         run: |
-          echo "rootProject.name = 'JarvisLauncher'" > settings.gradle
-          echo "include ':app'" >> settings.gradle
-          printf "plugins {\n id 'com.android.application' version '8.2.0' apply false\n}\n" > build.gradle
+          cat << 'EOF' > settings.gradle
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = 'JarvisLauncher'
+          include ':app'
+          EOF
+
+          cat << 'EOF' > build.gradle
+          plugins {
+              id 'com.android.application' version '8.2.2' apply false
+          }
+          EOF
+
+          echo "android.useAndroidX=true" > gradle.properties
           gradle wrapper --gradle-version 8.5
           ./gradlew assembleDebug
       - name: Upload APK
