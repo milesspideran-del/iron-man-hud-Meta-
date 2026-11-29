@@ -1,14 +1,15 @@
 package com.jarvis.questlauncher;
 
-import android.media.MediaPlayer;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -27,12 +28,15 @@ public class MainActivity extends Activity implements RecognitionListener {
     private TextToSpeech tts;
     private Model model;
     private SpeechService speechService;
+    private boolean isListening = false;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
         MediaPlayer bootPlayer = MediaPlayer.create(this, R.raw.jarvis_boot);
         if (bootPlayer != null) {
-            bootPlayer.setOnCompletionListener(player -> player.release());
+            bootPlayer.setOnCompletionListener(MediaPlayer::release);
             bootPlayer.start();
         }
 
@@ -42,7 +46,12 @@ public class MainActivity extends Activity implements RecognitionListener {
 
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
-                tts.setLanguage(Locale.US);
+                int res = tts.setLanguage(Locale.UK);
+                if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    tts.setLanguage(Locale.US);
+                }
+                tts.setPitch(0.92f);
+                tts.setSpeechRate(1.0f);
             }
         });
 
@@ -53,6 +62,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         settings.setMediaPlaybackRequiresUserGesture(false);
 
         webView.setWebViewClient(new WebViewClient());
+        webView.setWebChromeClient(new WebChromeClient());
         webView.addJavascriptInterface(new QuestBridge(), "QuestBridge");
         webView.loadUrl("file:///android_asset/jarvis-launcher.html");
         setContentView(webView);
@@ -66,48 +76,74 @@ public class MainActivity extends Activity implements RecognitionListener {
         );
     }
 
+    private void stopVoiceService() {
+        isListening = false;
+        if (speechService != null) {
+            try {
+                speechService.stop();
+                speechService.shutdown();
+            } catch (Exception ignored) {}
+            speechService = null;
+        }
+    }
+
     @Override
     public void onPartialResult(String hypothesis) {
+        if (!isListening) return;
         try {
             String partial = new JSONObject(hypothesis).optString("partial", "").trim();
             if (!partial.isEmpty()) {
-                String safe = partial.replace("'", "\\'");
-                runOnUiThread(() -> webView.evaluateJavascript("document.getElementById('status').textContent='Hearing: " + safe + "...'", null));
+                String jsArg = JSONObject.quote("Hearing: " + partial + "...");
+                runOnUiThread(() -> webView.evaluateJavascript("document.getElementById('status').textContent=" + jsArg, null));
             }
         } catch (Exception ignored) {}
     }
 
     @Override
     public void onResult(String hypothesis) {
+        if (!isListening) return;
         try {
             String text = new JSONObject(hypothesis).optString("text", "").trim();
             if (!text.isEmpty()) {
-                if (speechService != null) {
-                    speechService.stop();
-                    speechService = null;
-                }
-                String safe = text.replace("'", "\\'");
-                runOnUiThread(() -> webView.evaluateJavascript("handleVoiceCommand('" + safe + "')", null));
+                stopVoiceService();
+                String jsArg = JSONObject.quote(text);
+                runOnUiThread(() -> webView.evaluateJavascript("handleVoiceCommand(" + jsArg + ")", null));
             }
         } catch (Exception ignored) {}
     }
 
     @Override
     public void onFinalResult(String hypothesis) {
-        onResult(hypothesis);
+        if (!isListening) return;
+        try {
+            String text = new JSONObject(hypothesis).optString("text", "").trim();
+            stopVoiceService();
+            String jsArg = JSONObject.quote(text);
+            runOnUiThread(() -> webView.evaluateJavascript("handleVoiceCommand(" + jsArg + ")", null));
+        } catch (Exception ignored) {}
     }
 
     @Override
     public void onError(Exception e) {
+        stopVoiceService();
         runOnUiThread(() -> webView.evaluateJavascript("document.getElementById('status').textContent='Mic error - check permissions'", null));
     }
 
     @Override
     public void onTimeout() {
-        if (speechService != null) {
-            speechService.stop();
-            speechService = null;
+        if (!isListening) return;
+        stopVoiceService();
+        runOnUiThread(() -> webView.evaluateJavascript("handleVoiceCommand('')", null));
+    }
+
+    @Override
+    protected void onDestroy() {
+        stopVoiceService();
+        if (tts != null) {
+            tts.stop();
+            tts.shutdown();
         }
+        super.onDestroy();
     }
 
     public class QuestBridge {
@@ -141,44 +177,25 @@ public class MainActivity extends Activity implements RecognitionListener {
         @JavascriptInterface
         public void listenVoice() {
             runOnUiThread(() -> {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 100);
+                    webView.evaluateJavascript("document.getElementById('status').textContent='Please allow Mic permission'", null);
+                    return;
+                }
                 if (model == null) {
                     webView.evaluateJavascript("document.getElementById('status').textContent='Loading voice engine...'", null);
                     return;
                 }
                 try {
-                    if (speechService != null) {
-                        speechService.stop();
-                        speechService = null;
-                    }
-
-                    JSONArray vocab = new JSONArray();
-                    vocab.put("open");
-                    vocab.put("launch");
-                    vocab.put("start");
-                    vocab.put("jarvis");
-                    vocab.put("lightning");
-                    vocab.put("browser");
-                    vocab.put("youtube");
-                    vocab.put("discord");
-                    vocab.put("spotify");
-                    vocab.put("settings");
-                    vocab.put("files");
-
-                    PackageManager pm = getPackageManager();
-                    for (ApplicationInfo app : pm.getInstalledApplications(PackageManager.GET_META_DATA)) {
-                        if (pm.getLaunchIntentForPackage(app.packageName) != null) {
-                            String clean = pm.getApplicationLabel(app).toString()
-                                .toLowerCase().replaceAll("[^a-z0-9 ]", " ").trim();
-                            if (!clean.isEmpty()) vocab.put(clean);
-                        }
-                    }
-                    vocab.put("[unk]");
-
-                    Recognizer rec = new Recognizer(model, 16000.0f, vocab.toString());
+                    stopVoiceService();
+                    // Full-vocabulary English recognizer (not restricted to app names)
+                    Recognizer rec = new Recognizer(model, 16000.0f);
                     speechService = new SpeechService(rec, 16000.0f);
-                    speechService.startListening(MainActivity.this);
+                    isListening = true;
+                    speechService.startListening(MainActivity.this, 12000);
                     webView.evaluateJavascript("document.getElementById('status').textContent='Listening... Speak now'", null);
                 } catch (Exception e) {
+                    isListening = false;
                     webView.evaluateJavascript("document.getElementById('status').textContent='Allow Mic in Quest Settings'", null);
                 }
             });
