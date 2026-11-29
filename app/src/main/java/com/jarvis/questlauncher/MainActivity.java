@@ -8,6 +8,7 @@ import android.content.pm.PackageManager;
 import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -20,6 +21,8 @@ import org.vosk.Recognizer;
 import org.vosk.android.RecognitionListener;
 import org.vosk.android.SpeechService;
 import org.vosk.android.StorageService;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.util.List;
 import java.util.Locale;
 
@@ -28,6 +31,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     private TextToSpeech tts;
     private Model model;
     private SpeechService speechService;
+    private MediaPlayer voicePlayer;
     private boolean isListening = false;
 
     @Override
@@ -87,6 +91,16 @@ public class MainActivity extends Activity implements RecognitionListener {
         }
     }
 
+    private void stopVoicePlayer() {
+        if (voicePlayer != null) {
+            try {
+                if (voicePlayer.isPlaying()) voicePlayer.stop();
+                voicePlayer.release();
+            } catch (Exception ignored) {}
+            voicePlayer = null;
+        }
+    }
+
     @Override
     public void onPartialResult(String hypothesis) {
         if (!isListening) return;
@@ -139,6 +153,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     @Override
     protected void onDestroy() {
         stopVoiceService();
+        stopVoicePlayer();
         if (tts != null) {
             tts.stop();
             tts.shutdown();
@@ -188,7 +203,6 @@ public class MainActivity extends Activity implements RecognitionListener {
                 }
                 try {
                     stopVoiceService();
-                    // Full-vocabulary English recognizer (not restricted to app names)
                     Recognizer rec = new Recognizer(model, 16000.0f);
                     speechService = new SpeechService(rec, 16000.0f);
                     isListening = true;
@@ -197,6 +211,34 @@ public class MainActivity extends Activity implements RecognitionListener {
                 } catch (Exception e) {
                     isListening = false;
                     webView.evaluateJavascript("document.getElementById('status').textContent='Allow Mic in Quest Settings'", null);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void playAudioBase64(String base64, String ext) {
+            runOnUiThread(() -> {
+                try {
+                    byte[] audioBytes = Base64.decode(base64, Base64.DEFAULT);
+                    String safeExt = "mp3".equals(ext) ? "mp3" : "wav";
+                    File outFile = new File(getCacheDir(), "jarvis_voice." + safeExt);
+                    try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                        fos.write(audioBytes);
+                    }
+
+                    stopVoicePlayer();
+                    voicePlayer = new MediaPlayer();
+                    voicePlayer.setDataSource(outFile.getAbsolutePath());
+                    voicePlayer.setOnPreparedListener(MediaPlayer::start);
+                    voicePlayer.setOnCompletionListener(mp -> stopVoicePlayer());
+                    voicePlayer.setOnErrorListener((mp, what, extra) -> {
+                        stopVoicePlayer();
+                        return true;
+                    });
+                    voicePlayer.prepareAsync();
+                } catch (Exception e) {
+                    String errJs = JSONObject.quote("Audio play error: " + e.getMessage());
+                    webView.evaluateJavascript("document.getElementById('jarvis-log').innerText=" + errJs, null);
                 }
             });
         }
