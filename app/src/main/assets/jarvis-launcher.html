@@ -373,6 +373,8 @@
 </div>
 
 <script>
+const JARVIS_PROXY_URL = "https://jarvis-worker.milesspideran.workers.dev";
+
 let installedApps = [];
 
 const DOCK_APPS = [
@@ -604,9 +606,7 @@ document.addEventListener('pointerdown', (e) => {
   }
 });
 
-// Gemini AI + Speech Synthesis
-const GEMINI_API_KEY = "AQ.Ab8RN6KUMJb6iVZ7TLMY42nDLy2qGPBeEnO70mzQTaCb_vphfg";
-const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash"];
+// Speech Synthesis + Cloudflare Worker Relay
 const chatHistory = [];
 
 function speakJarvis(text) {
@@ -634,106 +634,4 @@ function speakJarvis(text) {
       utter.rate = 1.02;
       utter.pitch = 0.92;
       const voices = window.speechSynthesis.getVoices();
-      const gbVoice = voices.find(v => v.lang && v.lang.startsWith("en-GB"));
-      if (gbVoice) utter.voice = gbVoice;
-      window.speechSynthesis.speak(utter);
-    }
-  });
-}
-
-async function callGeminiModel(model, contents) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": GEMINI_API_KEY
-    },
-    body: JSON.stringify({
-      systemInstruction: {
-        parts: [
-          {
-            text: "You are J.A.R.V.I.S., Tony Stark's AI assistant running inside a Meta Quest VR HUD launcher. Address the user as Sir. Keep replies calm, witty, helpful, and concise (under 2-3 short spoken sentences, no markdown)."
-          }
-        ]
-      },
-      contents: contents,
-      generationConfig: {
-        maxOutputTokens: 350
-      }
-    })
-  });
-
-  return response.json();
-}
-
-async function askJarvis(userCommand) {
-  const log = document.getElementById("jarvis-log");
-  chatHistory.push({ role: "user", parts: [{ text: userCommand }] });
-
-  while (chatHistory.length > 10) {
-    chatHistory.shift();
-  }
-
-  try {
-    let data = null;
-    for (const model of GEMINI_MODELS) {
-      data = await callGeminiModel(model, chatHistory);
-      if (data.candidates && data.candidates.length > 0) break;
-      if (data.error && data.error.code !== 404 && data.error.status !== "NOT_FOUND") break;
-    }
-
-    if (data && data.candidates && data.candidates.length > 0) {
-      const parts = data.candidates[0].content?.parts || [];
-      const reply = parts
-        .filter(p => !p.thought && p.text)
-        .map(p => p.text)
-        .join("")
-        .trim();
-
-      if (reply) {
-        chatHistory.push({ role: "model", parts: [{ text: reply }] });
-        speakJarvis(reply);
-        return reply;
-      }
-    }
-
-    chatHistory.pop();
-
-    if (data && data.error) {
-      log.innerText = "API Error: " + data.error.message;
-      return null;
-    }
-
-    log.innerText = "Unexpected response from server, Sir.";
-    return null;
-  } catch (error) {
-    chatHistory.pop();
-    log.innerText = "Network Error: " + error.message;
-    return null;
-  }
-}
-
-async function sendCommand() {
-  const input = document.getElementById("jarvis-input");
-  const log = document.getElementById("jarvis-log");
-  const text = input.value.trim();
-  if (!text) return;
-
-  input.value = "";
-  log.innerText = "Processing, Sir...";
-  const reply = await askJarvis(text);
-  if (reply) {
-    log.innerText = "J.A.R.V.I.S.: " + reply;
-  }
-}
-
-document.getElementById("jarvis-send-btn").addEventListener("click", sendCommand);
-document.getElementById("jarvis-input").addEventListener("keydown", function(e) {
-  if (e.key === "Enter") sendCommand();
-});
-</script>
-
-</body>
-</html>
+      const gbVoice = voices.
