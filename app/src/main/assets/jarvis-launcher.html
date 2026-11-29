@@ -91,7 +91,7 @@
     font-size: 12px;
     color: #5cc8ff;
     margin-top: 8px;
-    max-width: 200px;
+    max-width: 205px;
     padding: 0 10px;
   }
 
@@ -395,10 +395,11 @@
 </div>
 
 <!-- J.A.R.V.I.S. AI Console Bar -->
-<div id="jarvis-console" style="position:fixed; bottom:16px; left:50%; transform:translateX(-50%); width:88%; max-width:660px; background:rgba(0, 18, 36, 0.94); border:1px solid #00f0ff; border-radius:10px; padding:12px; font-family:sans-serif; color:#00f0ff; z-index:9999; box-shadow:0 0 18px rgba(0,240,255,0.45);">
+<div id="jarvis-console" style="position:fixed; bottom:16px; left:50%; transform:translateX(-50%); width:90%; max-width:680px; background:rgba(0, 18, 36, 0.94); border:1px solid #00f0ff; border-radius:10px; padding:12px; font-family:sans-serif; color:#00f0ff; z-index:9999; box-shadow:0 0 18px rgba(0,240,255,0.45);">
   <div id="jarvis-log" style="font-size:14px; margin-bottom:8px; min-height:20px; max-height:60px; overflow-y:auto; letter-spacing:0.4px; color:#d8f8ff;">J.A.R.V.I.S. Online. Awaiting orders, Sir.</div>
   <div style="display:flex; gap:8px;">
     <input id="jarvis-input" type="text" placeholder="Ask J.A.R.V.I.S. anything..." style="flex:1; background:rgba(0,38,68,0.95); border:1px solid #00f0ff; color:#fff; padding:9px 12px; border-radius:6px; outline:none; font-size:14px;">
+    <button id="jarvis-test-voice" type="button" style="background:rgba(0,240,255,0.15); color:#00f0ff; border:1px solid #00f0ff; padding:9px 12px; border-radius:6px; font-weight:bold; cursor:pointer;" title="Test J.A.R.V.I.S. Voice">🔊 TEST</button>
     <button id="jarvis-send-btn" type="button" style="background:#00f0ff; color:#001428; border:none; padding:9px 16px; border-radius:6px; font-weight:bold; cursor:pointer;">SEND</button>
   </div>
 </div>
@@ -430,6 +431,7 @@ DOCK_APPS.forEach(item => {
   div.className = "dock-item";
   div.innerHTML = `<div class="dock-icon">${item.icon}</div><div class="dock-label">${item.name}</div>`;
   div.onclick = () => {
+    unlockJarvisAudio();
     if (item.action) return item.action();
     if (item.url) return window.open(item.url, "_blank");
     launchPkg(item.pkg, item.name);
@@ -482,8 +484,9 @@ function toggleDrawer() {
 }
 
 function startVoice() {
+  unlockJarvisAudio();
   if (window.QuestBridge && window.QuestBridge.listenVoice) {
-    document.getElementById("status").textContent = "Listening to command...";
+    document.getElementById("status").textContent = "Listening... speak clearly now";
     window.QuestBridge.listenVoice();
     return;
   }
@@ -498,7 +501,9 @@ function startVoice() {
       handleVoiceCommand(transcript);
     };
     rec.onerror = () => {
-      document.getElementById("status").textContent = "Mic error or permission denied";
+      const msg = "Microphone error, Sir. Please try again.";
+      document.getElementById("status").textContent = msg;
+      speakJarvis(msg);
     };
     rec.start();
   } else {
@@ -506,19 +511,39 @@ function startVoice() {
   }
 }
 
+function compactStr(s) {
+  return s.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
 async function handleVoiceCommand(spokenRaw) {
-  const spoken = spokenRaw.toLowerCase().replace(/\[unk\]/g, "").trim();
-  document.getElementById("status").textContent = `Heard: "${spoken}"`;
-  if (!spoken) return;
+  const spoken = (spokenRaw || "").toLowerCase().replace(/\[unk\]/g, "").replace(/\s+/g, " ").trim();
+  const statusEl = document.getElementById("status");
+  const log = document.getElementById("jarvis-log");
 
-  const cleaned = spoken.replace(/^(hey\s+)?(jarvis|cyber)[,\s]+/i, "").trim();
-  const isLaunchIntent = /^(open|launch|start)\s+/i.test(cleaned);
-  const target = cleaned.replace(/^(open|launch|start)\s+/i, "").trim();
+  if (!spoken || spoken.length < 2) {
+    const retryMsg = "I didn't quite catch that, Sir. Please speak a little closer to the mic.";
+    statusEl.textContent = retryMsg;
+    log.innerText = "J.A.R.V.I.S.: " + retryMsg;
+    speakJarvis(retryMsg);
+    return;
+  }
 
-  if (isLaunchIntent && target) {
-    const dockMatch = DOCK_APPS.find(a =>
-      target.includes(a.name.toLowerCase()) || a.name.toLowerCase().includes(target)
-    );
+  statusEl.textContent = `Heard: "${spoken}"`;
+
+  // Strip common Vosk mishearings of "Jarvis"
+  const cleaned = spoken
+    .replace(/^(hey\s+)?(jarvis|jar\s*vis|jar\s*this|garvis|travis|cyber)[,\s]*/i, "")
+    .trim();
+
+  const isLaunchIntent = /^(open|launch|start|run)\s+/i.test(cleaned);
+  const target = cleaned.replace(/^(open|launch|start|run)\s+/i, "").trim();
+  const targetCompact = compactStr(target);
+
+  if (isLaunchIntent && targetCompact) {
+    const dockMatch = DOCK_APPS.find(a => {
+      const dCompact = compactStr(a.name);
+      return targetCompact.includes(dCompact) || dCompact.includes(targetCompact);
+    });
     if (dockMatch) {
       speakJarvis(`Opening ${dockMatch.name}, Sir.`);
       if (dockMatch.url) return window.open(dockMatch.url, "_blank");
@@ -527,8 +552,11 @@ async function handleVoiceCommand(spokenRaw) {
 
     const words = target.split(/\s+/).filter(w => w.length > 2);
     const appMatch = installedApps.find(a => {
-      const appName = a.name.toLowerCase();
-      return appName.includes(target) || target.includes(appName) || words.some(w => appName.includes(w));
+      const appCompact = compactStr(a.name);
+      const appLower = a.name.toLowerCase();
+      return appCompact.includes(targetCompact) ||
+             targetCompact.includes(appCompact) ||
+             words.some(w => appLower.includes(w));
     });
 
     if (appMatch) {
@@ -537,12 +565,13 @@ async function handleVoiceCommand(spokenRaw) {
     }
   }
 
-  const log = document.getElementById("jarvis-log");
-  log.innerText = "Processing, Sir...";
-  const reply = await askJarvis(spokenRaw);
+  // Send conversational or unclear voice text to Gemini J.A.R.V.I.S.
+  log.innerText = `You said: "${spoken}" — Thinking, Sir...`;
+  const promptForAI = `[Voice transcript from VR headset mic; minor speech-to-text typos possible]: ${spokenRaw}`;
+  const reply = await askJarvis(promptForAI, spokenRaw);
   if (reply) {
     log.innerText = "J.A.R.V.I.S.: " + reply;
-    document.getElementById("status").textContent = reply;
+    statusEl.textContent = reply;
   }
 }
 
@@ -610,48 +639,79 @@ document.addEventListener('pointerout', (e) => {
 });
 
 document.addEventListener('pointerdown', (e) => {
+  unlockJarvisAudio();
   const target = e.target.closest('button, a, .app-card, .app-item, .dock-item, [onclick]');
   if (target) {
     playHudTone('click');
   }
 });
 
-// Speech Synthesis + Cloudflare Worker Relay
+// Speech Synthesis + User-Gesture Unlocked British Voice + Cloudflare Worker Relay
 const chatHistory = [];
+const jarvisAudio = new Audio();
+let audioUnlocked = false;
 
-function speakJarvis(text) {
-  const cleanForSpeech = text
-    .replace(/[*_`#>-]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 260);
+function unlockJarvisAudio() {
+  if (audioUnlocked) return;
+  try {
+    jarvisAudio.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+    const p = jarvisAudio.play();
+    if (p && p.then) {
+      p.then(() => { audioUnlocked = true; }).catch(() => {});
+    }
+  } catch (e) {}
+}
 
-  if (!cleanForSpeech) return;
-
+function fallbackSpeak(text) {
   if (window.QuestBridge && window.QuestBridge.speak) {
-    window.QuestBridge.speak(cleanForSpeech);
+    window.QuestBridge.speak(text);
     return;
   }
-
-  const encoded = encodeURIComponent(cleanForSpeech);
-  const ttsBase = "https://api.streamelements." + "com/kappa/v2/speech?voice=Brian&text=";
-  const audio = new Audio(ttsBase + encoded);
-
-  audio.play().catch(() => {
-    if ("speechSynthesis" in window) {
+  if ("speechSynthesis" in window) {
+    try {
       window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(cleanForSpeech);
+      const utter = new SpeechSynthesisUtterance(text);
       utter.rate = 1.02;
       utter.pitch = 0.92;
       const voices = window.speechSynthesis.getVoices();
       const gbVoice = voices.find(v => v.lang && v.lang.startsWith("en-GB"));
       if (gbVoice) utter.voice = gbVoice;
       window.speechSynthesis.speak(utter);
-    }
-  });
+    } catch (e) {}
+  }
 }
 
-async function askJarvis(userCommand) {
+function speakJarvis(text) {
+  const clean = (text || "")
+    .replace(/[*_`#>-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 260);
+  if (!clean) return;
+
+  const ttsUrl = "https://api.streamelements." + "com/kappa/v2/speech?voice=Brian&text=" + encodeURIComponent(clean);
+  let fellBack = false;
+  const doFallback = () => {
+    if (fellBack) return;
+    fellBack = true;
+    fallbackSpeak(clean);
+  };
+
+  try {
+    jarvisAudio.pause();
+    jarvisAudio.onerror = doFallback;
+    jarvisAudio.src = ttsUrl;
+    jarvisAudio.load();
+    const playPromise = jarvisAudio.play();
+    if (playPromise && playPromise.catch) {
+      playPromise.catch(doFallback);
+    }
+  } catch (e) {
+    doFallback();
+  }
+}
+
+async function askJarvis(userCommand, displayText) {
   const log = document.getElementById("jarvis-log");
 
   chatHistory.push({ role: "user", parts: [{ text: userCommand }] });
@@ -675,16 +735,20 @@ async function askJarvis(userCommand) {
     }
 
     chatHistory.pop();
-    log.innerText = "API Error: " + (data && data.error ? data.error : "Unexpected response, Sir.");
+    const errMsg = "API Error: " + (data && data.error ? data.error : "Unexpected response, Sir.");
+    log.innerText = errMsg;
+    speakJarvis("Apologies, Sir. I encountered a server error.");
     return null;
   } catch (error) {
     chatHistory.pop();
     log.innerText = "Network Error: " + error.message;
+    speakJarvis("Apologies, Sir. Network connection failed.");
     return null;
   }
 }
 
 async function sendCommand() {
+  unlockJarvisAudio();
   const input = document.getElementById("jarvis-input");
   const log = document.getElementById("jarvis-log");
   const text = input.value.trim();
@@ -701,6 +765,12 @@ async function sendCommand() {
 document.getElementById("jarvis-send-btn").addEventListener("click", sendCommand);
 document.getElementById("jarvis-input").addEventListener("keydown", function(e) {
   if (e.key === "Enter") sendCommand();
+});
+document.getElementById("jarvis-test-voice").addEventListener("click", () => {
+  unlockJarvisAudio();
+  const msg = "All systems online and ready, Sir.";
+  document.getElementById("jarvis-log").innerText = "J.A.R.V.I.S.: " + msg;
+  speakJarvis(msg);
 });
 </script>
 
