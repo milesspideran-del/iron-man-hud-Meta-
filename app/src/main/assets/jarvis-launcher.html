@@ -210,7 +210,7 @@
     border-color: #00f0ff;
   }
 
-  /* J.A.R.V.I.S. 12-Second Arc Reactor Boot Overlay */
+  /* J.A.R.V.I.S. Arc Reactor Boot Overlay (with CSS auto-hide failsafe) */
   #jarvis-boot-screen {
     position: fixed;
     inset: 0;
@@ -222,12 +222,19 @@
     z-index: 99999;
     font-family: 'Courier New', monospace;
     color: #00f0ff;
-    transition: opacity 1.2s ease-out;
+    cursor: pointer;
+    transition: opacity 1s ease-out;
+    animation: bootAutoHide 11.5s forwards;
   }
 
   #jarvis-boot-screen.fade-out {
     opacity: 0;
     pointer-events: none;
+  }
+
+  @keyframes bootAutoHide {
+    0%, 90% { opacity: 1; visibility: visible; pointer-events: auto; }
+    100% { opacity: 0; visibility: hidden; pointer-events: none; }
   }
 
   .reactor-container {
@@ -237,7 +244,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    animation: reactorFadeIn 2s ease-out forwards;
+    animation: reactorFadeIn 1.5s ease-out forwards;
   }
 
   .ring {
@@ -300,7 +307,7 @@
     width: 0%;
     background: #00f0ff;
     box-shadow: 0 0 12px #00f0ff;
-    animation: fillProgress 10.8s linear forwards;
+    animation: fillProgress 10s linear forwards;
   }
 
   @keyframes reactorFadeIn {
@@ -321,7 +328,7 @@
 </head>
 <body>
 
-<div id="jarvis-boot-screen">
+<div id="jarvis-boot-screen" onclick="dismissBoot()">
   <div class="reactor-container">
     <div class="ring outer-ring"></div>
     <div class="ring mid-ring"></div>
@@ -332,7 +339,31 @@
   <div class="boot-bar-wrap">
     <div class="boot-bar-fill"></div>
   </div>
+  <div style="margin-top:12px;font-size:11px;opacity:0.55;letter-spacing:2px;">TAP ANYWHERE TO SKIP</div>
 </div>
+
+<script>
+  function dismissBoot() {
+    var b = document.getElementById('jarvis-boot-screen');
+    if (b) {
+      b.classList.add('fade-out');
+      setTimeout(function() { if (b && b.parentNode) b.parentNode.removeChild(b); }, 600);
+    }
+  }
+  setTimeout(function() {
+    var s = document.getElementById('boot-status');
+    if (s) s.textContent = "CALIBRATING HUD OPTICS...";
+  }, 3000);
+  setTimeout(function() {
+    var s = document.getElementById('boot-status');
+    if (s) s.textContent = "LOADING VOSK VOICE MATRIX...";
+  }, 6500);
+  setTimeout(function() {
+    var s = document.getElementById('boot-status');
+    if (s) s.textContent = "SYSTEMS FULLY OPERATIONAL";
+  }, 9000);
+  setTimeout(dismissBoot, 10200);
+</script>
 
 <div class="top-bar">
   <div><span class="badge">J.A.R.V.I.S.</span><span class="online">● ONLINE</span></div>
@@ -374,6 +405,11 @@
 
 <script>
 const JARVIS_PROXY_URL = "https://jarvis-worker.milesspideran.workers.dev";
+
+window.onerror = function(msg) {
+  var log = document.getElementById("jarvis-log");
+  if (log) log.innerText = "Script Error: " + msg;
+};
 
 let installedApps = [];
 
@@ -520,32 +556,6 @@ setInterval(() => {
 
 loadInstalledApps();
 
-// 12-Second Boot Sequence
-window.addEventListener('DOMContentLoaded', () => {
-  const statusText = document.getElementById('boot-status');
-  const bootScreen = document.getElementById('jarvis-boot-screen');
-
-  setTimeout(() => {
-    if (statusText) statusText.textContent = "CALIBRATING HUD OPTICS...";
-  }, 3500);
-
-  setTimeout(() => {
-    if (statusText) statusText.textContent = "LOADING VOSK VOICE MATRIX...";
-  }, 7000);
-
-  setTimeout(() => {
-    if (statusText) statusText.textContent = "SYSTEMS FULLY OPERATIONAL";
-  }, 9800);
-
-  setTimeout(() => {
-    if (bootScreen) bootScreen.classList.add('fade-out');
-  }, 10800);
-
-  setTimeout(() => {
-    if (bootScreen) bootScreen.remove();
-  }, 12000);
-});
-
 // J.A.R.V.I.S. Built-In Sci-Fi HUD Sound Synthesizer
 const AudioCtx = window.AudioContext || window.webkitAudioContext;
 const hudAudioCtx = AudioCtx ? new AudioCtx() : null;
@@ -634,4 +644,65 @@ function speakJarvis(text) {
       utter.rate = 1.02;
       utter.pitch = 0.92;
       const voices = window.speechSynthesis.getVoices();
-      const gbVoice = voices.
+      const gbVoice = voices.find(v => v.lang && v.lang.startsWith("en-GB"));
+      if (gbVoice) utter.voice = gbVoice;
+      window.speechSynthesis.speak(utter);
+    }
+  });
+}
+
+async function askJarvis(userCommand) {
+  const log = document.getElementById("jarvis-log");
+
+  chatHistory.push({ role: "user", parts: [{ text: userCommand }] });
+  while (chatHistory.length > 10) {
+    chatHistory.shift();
+  }
+
+  try {
+    const response = await fetch(JARVIS_PROXY_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ contents: chatHistory })
+    });
+
+    const data = await response.json();
+
+    if (data && data.reply) {
+      chatHistory.push({ role: "model", parts: [{ text: data.reply }] });
+      speakJarvis(data.reply);
+      return data.reply;
+    }
+
+    chatHistory.pop();
+    log.innerText = "API Error: " + (data && data.error ? data.error : "Unexpected response, Sir.");
+    return null;
+  } catch (error) {
+    chatHistory.pop();
+    log.innerText = "Network Error: " + error.message;
+    return null;
+  }
+}
+
+async function sendCommand() {
+  const input = document.getElementById("jarvis-input");
+  const log = document.getElementById("jarvis-log");
+  const text = input.value.trim();
+  if (!text) return;
+
+  input.value = "";
+  log.innerText = "Processing, Sir...";
+  const reply = await askJarvis(text);
+  if (reply) {
+    log.innerText = "J.A.R.V.I.S.: " + reply;
+  }
+}
+
+document.getElementById("jarvis-send-btn").addEventListener("click", sendCommand);
+document.getElementById("jarvis-input").addEventListener("keydown", function(e) {
+  if (e.key === "Enter") sendCommand();
+});
+</script>
+
+</body>
+</html>
