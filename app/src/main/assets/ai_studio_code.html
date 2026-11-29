@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>J.A.R.V.I.S. // QUEST LAUNCHER</title>
+<style>
+  .sim-btn {
+    background: rgba(0, 255, 255, 0.1);
+    border: 1px solid #00ffff;
+    color: #00ffff;
+    padding: 10px 24px;
+    font-family: monospace;
+    font-size: 14px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    border-radius: 4px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Courier New', monospace; }
+  body {
+    background: #060b12;
+    background-image:
+      linear-gradient(rgba(0, 240, 255, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 240, 255, 0.04) 1px, transparent 1px);
+    background-size: 36px 36px;
+    color: #9beeff;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+    padding: 16px 24px 115px 24px;
+  }
+  .top-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid rgba(0, 240, 255, 0.2); padding-bottom: 10px;
+    font-size: 13px; letter-spacing: 2px;
+  }
+  .badge { border: 1px solid #00f0ff; padding: 4px 10px; border-radius: 4px; background: rgba(0,240,255,0.08); }
+  .online { color: #00ff88; font-size: 11px; margin-left: 8px; }
+  .center-stage {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1;
+  }
+  .core-ring {
+    width: 260px; height: 260px; border-radius: 50%;
+    border: 2px solid rgba(0, 240, 255, 0.45);
+    box-shadow: 0 0 40px rgba(0, 240, 255, 0.18), inset 0 0 35px rgba(0, 240, 255, 0.15);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; position: relative; cursor: pointer;
+    animation: pulse 4s infinite ease-in-out;
+  }
+  .core-ring::before {
+    content: ""; position: absolute; inset: 14px; border-radius: 50%;
+    border: 2px dashed rgba(88, 166, 255, 0.5);
+    animation: spin 18s linear infinite;
+  }
+  @keyframes spin { 100% { transform: rotate(360deg); } }
+  @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.02); } }
+  .core-title { font-size: 18px; font-weight: bold; letter-spacing: 4px; color: #fff; }
+  .core-sub { font-size: 12px; color: #5cc8ff; margin-top: 8px; max-width: 200px; padding: 0 10px; }
+  .controls { display: flex; gap: 12px; margin-top: 18px; align-items: center; }
+  .btn {
+    background: rgba(10, 25, 42, 0.9); border: 1px solid rgba(0, 240, 255, 0.4);
+    color: #9beeff; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-size: 12px;
+  }
+  .btn:hover { background: rgba(0, 240, 255, 0.2); border-color: #00f0ff; }
+  .dock {
+    display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;
+    background: rgba(8, 18, 30, 0.92); border: 1px solid rgba(0, 240, 255, 0.25);
+    padding: 10px 16px; border-radius: 10px; max-width: 960px; margin: 0 auto;
+  }
+  .dock-item {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    padding: 8px 14px; border-radius: 6px; cursor: pointer; min-width: 82px;
+    border: 1px solid transparent; transition: 0.15s;
+  }
+  .dock-item:hover { border-color: #00f0ff; background: rgba(0, 240, 255, 0.12); }
+  .dock-icon { font-size: 20px; }
+  .dock-label { font-size: 10px; letter-spacing: 1px; color: #cdeeff; }
+  #drawer {
+    display: none; position: fixed; inset: 65px 8% 120px 8%; background: rgba(6, 14, 24, 0.97);
+    border: 1px solid #00f0ff; border-radius: 10px; padding: 20px; overflow-y: auto; z-index: 10;
+  }
+  .search-box {
+    width: 100%; padding: 10px; margin-top: 12px; background: rgba(0, 240, 255, 0.08);
+    border: 1px solid rgba(0, 240, 255, 0.4); color: #fff; border-radius: 6px;
+  }
+  .app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-top: 14px; }
+  .app-card {
+    background: rgba(0, 240, 255, 0.06); border: 1px solid rgba(0, 240, 255, 0.25);
+    padding: 12px; border-radius: 6px; cursor: pointer; font-size: 13px;
+  }
+  .app-card:hover { background: rgba(0, 240, 255, 0.22); border-color: #00f0ff; }
+</style>
+</head>
+<body>
+
+<!-- J.A.R.V.I.S. 12-Second Arc Reactor Boot Overlay -->
+<div id="jarvis-boot-screen">
+  <div class="reactor-container">
+    <div class="ring outer-ring"></div>
+    <div class="ring mid-ring"></div>
+    <div class="ring inner-ring"></div>
+    <div class="reactor-core"></div>
+  </div>
+  <div class="boot-text" id="boot-status">INITIALIZING J.A.R.V.I.S. INTERFACE...</div>
+  <div class="boot-bar-wrap">
+    <div class="boot-bar-fill"></div>
+  </div>
+</div>
+
+<style>
+  #jarvis-boot-screen {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle at center, #061826 0%, #01060a 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 99999;
+    font-family: 'Courier New', monospace;
+    color: #00f0ff;
+    transition: opacity 1.2s ease-out;
+  }
+
+  #jarvis-boot-screen.fade-out {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .reactor-container {
+    position: relative;
+    width: 220px;
+    height: 220px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: reactorFadeIn 2s ease-out forwards;
+  }
+
+  .ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 3px solid transparent;
+  }
+
+  .outer-ring {
+    width: 210px;
+    height: 210px;
+    border-top: 4px solid #00f0ff;
+    border-bottom: 4px solid #00f0ff;
+    box-shadow: 0 0 20px rgba(0, 240, 255, 0.5);
+    animation: spinRight 6s linear infinite;
+  }
+
+  .mid-ring {
+    width: 165px;
+    height: 165px;
+    border-left: 4px dashed #00aaff;
+    border-right: 4px dashed #00aaff;
+    animation: spinLeft 4s linear infinite;
+  }
+
+  .inner-ring {
+    width: 120px;
+    height: 120px;
+    border: 2px solid rgba(0, 240, 255, 0.7);
+    box-shadow: inset 0 0 15px rgba(0, 240, 255, 0.6);
+  }
+
+  .reactor-core {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #ffffff 10%, #00f0ff 55%, #0066ff 100%);
+    box-shadow: 0 0 35px #00f0ff, 0 0 70px #0088ff;
+    animation: corePulse 1.8s ease-in-out infinite alternate;
+  }
+
+  .boot-text {
+    margin-top: 28px;
+    font-size: 16px;
+    letter-spacing: 3px;
+    text-shadow: 0 0 10px #00f0ff;
+  }
+
+  .boot-bar-wrap {
+    width: 280px;
+    height: 6px;
+    border: 1px solid #00f0ff;
+    margin-top: 14px;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .boot-bar-fill {
+    height: 100%;
+    width: 0%;
+    background: #00f0ff;
+    box-shadow: 0 0 12px #00f0ff;
+    animation: fillProgress 10.8s linear forwards;
+  }
+
+  @keyframes reactorFadeIn {
+    0% { opacity: 0; transform: scale(0.7); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+  @keyframes spinRight { 100% { transform: rotate(360deg); } }
+  @keyframes spinLeft { 100% { transform: rotate(-360deg); } }
+  @keyframes corePulse {
+    0% { transform: scale(0.92); opacity: 0.85; }
+    100% { transform: scale(1.06); opacity: 1; }
+  }
+  @keyframes fillProgress {
+    0% { width: 0%; }
+    100% { width: 100%; }
+  }
+</style>
+
+<div class="top-bar">
+  <div><span class="badge">J.A.R.V.I.S.</span><span class="online">● ONLINE</span></div>
+  <div id="clock">--:--:--</div>
+  <div id="app-count">SCANNING APPS...</div>
+</div>
+
+<div class="center-stage">
+  <div class="core-ring" onclick="startVoice()">
+    <div class="core-title">J.A.R.V.I.S.</div>
+    <div class="core-sub" id="status">Tap core or talk to J.A.R.V.I.S.</div>
+  </div>
+  <div class="controls">
+    <button class="btn" onclick="startVoice()">🎙 VOICE COMMAND</button>
+    <button class="btn" onclick="toggleDrawer()">▦ ALL INSTALLED APPS</button>
+    <button id="btnLoadSim" class="jarvis-btn sim-btn" onclick="loadSimulation()">LOAD SIM</button>
+  </div>
+</div>
+
+<div class="dock" id="dock"></div>
+
+<div id="drawer">
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    <strong>INSTALLED QUEST APPS &amp; GAMES</strong>
+    <button class="btn" onclick="toggleDrawer()">✕ CLOSE</button>
+  </div>
+  <input class="search-box" id="search" placeholder="Search installed apps..." oninput="renderApps(this.value)">
+  <div class="app-grid" id="all-apps"></div>
+</div>
+
+<!-- J.A.R.V.I.S. AI Console Bar -->
+<div id="jarvis-console" style="position:fixed; bottom:16px; left:50%; transform:translateX(-50%); width:88%; max-width:660px; background:rgba(0, 18, 36, 0.94); border:1px solid #00f0ff; border-radius:10px; padding:12px; font-family:sans-serif; color:#00f0ff; z-index:9999; box-shadow:0 0 18px rgba(0,240,255,0.45);">
+  <div id="jarvis-log" style="font-size:14px; margin-bottom:8px; min-height:20px; max-height:60px; overflow-y:auto; letter-spacing:0.4px; color:#d8f8ff;">J.A.R.V.I.S. Online. Awaiting orders, Sir.</div>
+  <div style="display:flex; gap:8px;">
+    <input id="jarvis-input" type="text" placeholder="Ask J.A.R.V.I.S. anything..." style="flex:1; background:rgba(0,38,68,0.95); border:1px solid #00f0ff; color:#fff; padding:9px 12px; border-radius:6px; outline:none; font-size:14px;">
+    <button id="jarvis-send-btn" type="button" style="background:#00f0ff; color:#001428; border:none; padding:9px 16px; border-radius:6px; font-weight:bold; cursor:pointer;">SEND</button>
+  </div>
+</div>
+
+<script>
+let installedApps = [];
+
+const DOCK_APPS = [
+  { name: "LIGHTNING", icon: "⚡", pkg: "com.threethan.launcher.metastore" },
+  { name: "BROWSER",   icon: "🌐", pkg: "com.oculus.browser" },
+  { name: "YOUTUBE",   icon: "▶",  url: "https://youtube.com" },
+  { name: "DISCORD",   icon: "💬", url: "https://discord.com" },
+  { name: "SPOTIFY",   icon: "🎵", url: "https://spotify.com" },
+  { name: "SETTINGS",  icon: "⚙",  pkg: "com.android.settings" },
+  { name: "FILES",     icon: "📁", pkg: "com.android.documentsui" },
+  { name: "ALL APPS",  icon: "▦",  action: toggleDrawer }
+];
+
+const dockEl = document.getElementById("dock");
+DOCK_APPS.forEach(item => {
+  const div = document.createElement("div");
+  div.className = "dock-item";
+  div.innerHTML = `<div class="dock-icon">${item.icon}</div><div class="dock-label">${item.name}</div>`;
+  div.onclick = () => {
+    if (item.action) return item.action();
+    if (item.url) return window.open(item.url, "_blank");
+    launchPkg(item.pkg, item.name);
+  };
+  dockEl.appendChild(div);
+});
+
+function launchPkg(pkg, label) {
+  document.getElementById("status").textContent = `Launching ${label || pkg}...`;
+  if (window.QuestBridge) {
+    window.QuestBridge.launchApp(pkg);
+  } else {
+    document.getElementById("status").textContent = "Run inside J.A.R.V.I.S. APK to launch apps";
+  }
+}
+
+function loadInstalledApps() {
+  if (!window.QuestBridge) {
+    document.getElementById("app-count").textContent = "WEB PREVIEW MODE";
+    return;
+  }
+  try {
+    installedApps = JSON.parse(window.QuestBridge.getInstalledApps());
+    installedApps.sort((a, b) => a.name.localeCompare(b.name));
+    document.getElementById("app-count").textContent = `${installedApps.length} APPS READY`;
+    renderApps("");
+  } catch (e) {
+    document.getElementById("app-count").textContent = "BRIDGE ERROR";
+  }
+}
+
+function renderApps(filter) {
+  const grid = document.getElementById("all-apps");
+  grid.innerHTML = "";
+  const q = filter.toLowerCase();
+  installedApps
+    .filter(a => a.name.toLowerCase().includes(q) || a.pkg.toLowerCase().includes(q))
+    .forEach(app => {
+      const card = document.createElement("div");
+      card.className = "app-card";
+      card.innerHTML = `<strong>${app.name}</strong><br><span style="opacity:0.55;font-size:10px;">${app.pkg}</span>`;
+      card.onclick = () => launchPkg(app.pkg, app.name);
+      grid.appendChild(card);
+    });
+}
+
+function toggleDrawer() {
+  const d = document.getElementById("drawer");
+  d.style.display = d.style.display === "block" ? "none" : "block";
+}
+
+function startVoice() {
+  if (window.QuestBridge && window.QuestBridge.listenVoice) {
+    document.getElementById("status").textContent = "Listening to command...";
+    window.QuestBridge.listenVoice();
+    return;
+  }
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRec) {
+    const rec = new SpeechRec();
+    rec.lang = "en-US";
+    rec.interimResults = false;
+    document.getElementById("status").textContent = "Listening via mic...";
+    rec.onresult = (e) => {
+      const transcript = e.results[0][0].transcript;
+      handleVoiceCommand(transcript);
+    };
+    rec.onerror = () => {
+      document.getElementById("status").textContent = "Mic error or permission denied";
+    };
+    rec.start();
+  } else {
+    document.getElementById("status").textContent = "Voice unavailable in this browser";
+  }
+}
+
+async function handleVoiceCommand(spokenRaw) {
+  const spoken = spokenRaw.toLowerCase().replace(/\[unk\]/g, "").trim();
+  document.getElementById("status").textContent = `Heard: "${spoken}"`;
+  if (!spoken) return;
+
+  const isLaunchIntent = /^(open|launch|start)\s+/i.test(spoken);
+  const target = spoken.replace(/^(jarvis|cyber|open|launch|start)\s+/g, "").trim();
+
+  if (isLaunchIntent && target) {
+    const dockMatch = DOCK_APPS.find(a =>
+      target.includes(a.name.toLowerCase()) || a.name.toLowerCase().includes(target)
+    );
+    if (dockMatch) {
+      speakJarvis(`Opening ${dockMatch.name}, Sir.`);
+      if (dockMatch.url) return window.open(dockMatch.url, "_blank");
+      if (dockMatch.pkg) return launchPkg(dockMatch.pkg, dockMatch.name);
+    }
+
+    const words = target.split(/\s+/).filter(w => w.length > 2);
+    const appMatch = installedApps.find(a => {
+      const appName = a.name.toLowerCase();
+      return appName.includes(target) || target.includes(appName) || words.some(w => appName.includes(w));
+    });
+
+    if (appMatch) {
+      speakJarvis(`Launching ${appMatch.name}, Sir.`);
+      return launchPkg(appMatch.pkg, appMatch.name);
+    }
+  }
+
+  // Otherwise, talk to Gemini J.A.R.V.I.S.
+  const log = document.getElementById("jarvis-log");
+  log.innerText = "Processing, Sir...";
+  const reply = await askJarvis(spokenRaw);
+  if (reply) {
+    log.innerText = "J.A.R.V.I.S.: " + reply;
+    document.getElementById("status").textContent = reply;
+  }
+}
+
+function loadSimulation() {
+  window.location.href = 'ironman-hud.html';
+}
+
+setInterval(() => {
+  document.getElementById("clock").textContent = new Date().toLocaleTimeString();
+}, 1000);
+
+loadInstalledApps();
+</script>
+
+<script>
+  window.addEventListener('DOMContentLoaded', () => {
+    const statusText = document.getElementById('boot-status');
+    const bootScreen = document.getElementById('jarvis-boot-screen');
+
+    setTimeout(() => {
+      if (statusText) statusText.textContent = "CALIBRATING HUD OPTICS...";
+    }, 3500);
+
+    setTimeout(() => {
+      if (statusText) statusText.textContent = "LOADING VOSK VOICE MATRIX...";
+    }, 7000);
+
+    setTimeout(() => {
+      if (statusText) statusText.textContent = "SYSTEMS FULLY OPERATIONAL";
+    }, 9800);
+
+    setTimeout(() => {
+      if (bootScreen) bootScreen.classList.add('fade-out');
+    }, 10800);
+
+    setTimeout(() => {
+      if (bootScreen) bootScreen.remove();
+    }, 12000);
+  });
+</script>
+
+<script>
+  // J.A.R.V.I.S. Built-In Sci-Fi HUD Sound Synthesizer
+  const hudAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+  function playHudTone(type) {
+    if (hudAudioCtx.state === 'suspended') {
+      hudAudioCtx.resume();
+    }
+
+    const osc = hudAudioCtx.createOscillator();
+    const gain = hudAudioCtx.createGain();
+    const now = hudAudioCtx.currentTime;
+
+    if (type === 'hover') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1200, now);
+      osc.frequency.exponentialRampToValueAtTime(1600, now + 0.03);
+      gain.gain.setValueAtTime(0.05, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+      osc.connect(gain);
+      gain.connect(hudAudioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.04);
+    } else if (type === 'click') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(750, now);
+      osc.frequency.exponentialRampToValueAtTime(1450, now + 0.08);
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.connect(gain);
+      gain.connect(hudAudioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    }
+  }
+
+  document.addEventListener('pointerover', (e) => {
+    const target = e.target.closest('button, a, .app-card, .app-item, .dock-item, [onclick]');
+    if (target && !target.dataset.hudHovered) {
+      target.dataset.hudHovered = 'true';
+      playHudTone('hover');
+    }
+  });
+
+  document.addEventListener('pointerout', (e) => {
+    const target = e.target.closest('button, a, .app-card, .app-item, .dock-item, [onclick]');
+    if (target) {
+      delete target.dataset.hudHovered;
+    }
+  });
+
+  document.addEventListener('pointerdown', (e) => {
+    const target = e.target.closest('button, a, .app-card, .app-item, .dock-item, [onclick]');
+    if (target) {
+      playHudTone('click');
+    }
+  });
+</script>
+
+<script>
+  const GEMINI_API_KEY = "AQ.Ab8RN6KUMJb6iVZ7TLMY42nDLy2qGPBeEnO70mzQTaCb_vphfg";
+  const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-3.8-flash"];
+  const chatHistory = [];
+
+  function speakJarvis(text) {
+    const cleanForSpeech = text
+      .replace(/[*_`#>-]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 260);
+
+    if (!cleanForSpeech) return;
+
+    if (window.QuestBridge && window.QuestBridge.speak) {
+      window.QuestBridge.speak(cleanForSpeech);
+      return;
+    }
+
+    const encoded = encodeURIComponent(cleanForSpeech);
+    const ttsBase = "https://api.streamelements." + "com/kappa/v2/speech?voice=Brian&text=";
+    const audio = new Audio(ttsBase + encoded);
+
+    audio.play().catch(() => {
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(cleanForSpeech);
+        utter.rate = 1.02;
+        utter.pitch = 0.92;
+        const voices = window.speechSynthesis.getVoices();
+        const gbVoice = voices.find(v => v.lang && v.lang.startsWith("en-GB"));
+        if (gbVoice) utter.voice = gbVoice;
+        window.speechSynthesis.speak(utter);
+      }
+    });
+  }
+
+  async function callGeminiModel(model, contents) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": GEMINI_API_KEY
+      },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [
+            {
+              text: "You are J.A.R.V.I.S., Tony Stark's AI assistant running inside a Meta Quest VR HUD launcher. Address the user as Sir. Keep replies calm, witty, helpful, and concise (under 2-3 short spoken sentences, no markdown)."
+            }
+          ]
+        },
+        contents: contents,
+        generationConfig: {
+          maxOutputTokens: 350
+        }
+      })
+    });
+
+    return response.json();
+  }
+
+  async function askJarvis(userCommand) {
+    const log = document.getElementById("jarvis-log");
+    chatHistory.push({ role: "user", parts: [{ text: userCommand }] });
+
+    // Keep last 10 turns so context stays lightweight
+    while (chatHistory.length > 10) {
+      chatHistory.shift();
+    }
+
+    try {
+      let data = null;
+      for (const model of GEMINI_MODELS) {
+        data = await callGeminiModel(model, chatHistory);
+        if (data.candidates && data.candidates.length > 0) break;
+        if (data.error && data.error.code !== 404) break;
+      }
+
+      if (data && data.candidates && data.candidates.length > 0) {
+        const parts = data.candidates[0].content?.parts || [];
+        const reply = parts
+          .filter(p => !p.thought && p.text)
+          .map(p => p.text)
+          .join("")
+          .trim();
+
+        if (reply) {
+          chatHistory.push({ role: "model", parts: [{ text: reply }] });
+          speakJarvis(reply);
+          return reply;
+        }
+      }
+
+      // Roll back the failed user turn so history stays valid
+      chatHistory.pop();
+
+      if (data && data.error) {
+        log.innerText = "API Error: " + data.error.message;
+        return null;
+      }
+
+      log.innerText = "Unexpected response from server, Sir.";
+      return null;
+    } catch (error) {
+      chatHistory.pop();
+      log.innerText = "Network Error: " + error.message;
+      return null;
+    }
+  }
+
+  async function sendCommand() {
+    const input = document.getElementById("jarvis-input");
+    const log = document.getElementById("jarvis-log");
+    const text = input.value.trim();
+    if (!text) return;
+
+    input.value = "";
+    log.innerText = "Processing, Sir...";
+    const reply = await askJarvis(text);
+    if (reply) {
+      log.innerText = "J.A.R.V.I.S.: " + reply;
+    }
+  }
+
+  document.getElementById("jarvis-send-btn").addEventListener("click", sendCommand);
+  document.getElementById("jarvis-input").addEventListener("keydown", function(e) {
+    if (e.key === "Enter") sendCommand();
+  });
+</script>
+
+</body>
+</html>
