@@ -1,14 +1,11 @@
-color: #00ffff;
-  padding: 10px 24px;
-  font-family: monospace;
-  font-size: 14px;
-  letter-spacing: 2px;
-  cursor: pointer;
-  margin-top: 12px;
-  border-radius: 4px;
-}
-
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>J.A.R.V.I.S. // QUEST LAUNCHER</title>
+<style>
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Courier New', monospace; }
+
   body {
     background: #060b12;
     background-image:
@@ -21,86 +18,199 @@ color: #00ffff;
     flex-direction: column;
     justify-content: space-between;
     overflow: hidden;
-    padding: 16px 24px;
+    padding: 16px 24px 115px 24px;
   }
+
   .top-bar {
-    display: flex; justify-content: space-between; align-items: center;
-    border-bottom: 1px solid rgba(0, 240, 255, 0.2); padding-bottom: 10px;
-    font-size: 13px; letter-spacing: 2px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(0, 240, 255, 0.2);
+    padding-bottom: 10px;
+    font-size: 13px;
+    letter-spacing: 2px;
   }
-  .badge { border: 1px solid #00f0ff; padding: 4px 10px; border-radius: 4px; background: rgba(0,240,255,0.08); }
-  .online { color: #00ff88; font-size: 11px; margin-left: 8px; }
+
+  .badge {
+    border: 1px solid #00f0ff;
+    padding: 4px 10px;
+    border-radius: 4px;
+    background: rgba(0, 240, 255, 0.08);
+  }
+
+  .online {
+    color: #00ff88;
+    font-size: 11px;
+    margin-left: 8px;
+  }
+
   .center-stage {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
   }
+
   .core-ring {
-    width: 280px; height: 280px; border-radius: 50%;
+    width: 260px;
+    height: 260px;
+    border-radius: 50%;
     border: 2px solid rgba(0, 240, 255, 0.45);
     box-shadow: 0 0 40px rgba(0, 240, 255, 0.18), inset 0 0 35px rgba(0, 240, 255, 0.15);
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; position: relative; cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    position: relative;
+    cursor: pointer;
     animation: pulse 4s infinite ease-in-out;
   }
+
   .core-ring::before {
-    content: ""; position: absolute; inset: 14px; border-radius: 50%;
+    content: "";
+    position: absolute;
+    inset: 14px;
+    border-radius: 50%;
     border: 2px dashed rgba(88, 166, 255, 0.5);
     animation: spin 18s linear infinite;
   }
+
   @keyframes spin { 100% { transform: rotate(360deg); } }
   @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.02); } }
-  .core-title { font-size: 18px; font-weight: bold; letter-spacing: 4px; color: #fff; }
-  .core-sub { font-size: 12px; color: #5cc8ff; margin-top: 8px; max-width: 210px; }
-  .controls { display: flex; gap: 12px; margin-top: 20px; }
+
+  .core-title {
+    font-size: 18px;
+    font-weight: bold;
+    letter-spacing: 4px;
+    color: #fff;
+  }
+
+  .core-sub {
+    font-size: 12px;
+    color: #5cc8ff;
+    margin-top: 8px;
+    max-width: 200px;
+    padding: 0 10px;
+  }
+
+  .controls {
+    display: flex;
+    gap: 12px;
+    margin-top: 18px;
+    align-items: center;
+  }
+
   .btn {
-    background: rgba(10, 25, 42, 0.9); border: 1px solid rgba(0, 240, 255, 0.4);
-    color: #9beeff; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-size: 12px;
+    background: rgba(10, 25, 42, 0.9);
+    border: 1px solid rgba(0, 240, 255, 0.4);
+    color: #9beeff;
+    padding: 10px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
   }
-  .btn:hover { background: rgba(0, 240, 255, 0.2); border-color: #00f0ff; }
+
+  .btn:hover {
+    background: rgba(0, 240, 255, 0.2);
+    border-color: #00f0ff;
+  }
+
+  .sim-btn {
+    background: rgba(0, 255, 255, 0.1);
+    border: 1px solid #00ffff;
+    color: #00ffff;
+    padding: 10px 24px;
+    font-family: monospace;
+    font-size: 14px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    border-radius: 4px;
+  }
+
+  .sim-btn:hover {
+    background: rgba(0, 255, 255, 0.22);
+  }
+
   .dock {
-    display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;
-    background: rgba(8, 18, 30, 0.92); border: 1px solid rgba(0, 240, 255, 0.25);
-    padding: 12px 18px; border-radius: 10px; max-width: 960px; margin: 0 auto;
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: rgba(8, 18, 30, 0.92);
+    border: 1px solid rgba(0, 240, 255, 0.25);
+    padding: 10px 16px;
+    border-radius: 10px;
+    max-width: 960px;
+    margin: 0 auto;
   }
+
   .dock-item {
-    display: flex; flex-direction: column; align-items: center; gap: 6px;
-    padding: 8px 14px; border-radius: 6px; cursor: pointer; min-width: 82px;
-    border: 1px solid transparent; transition: 0.15s;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    min-width: 82px;
+    border: 1px solid transparent;
+    transition: 0.15s;
   }
-  .dock-item:hover { border-color: #00f0ff; background: rgba(0, 240, 255, 0.12); }
+
+  .dock-item:hover {
+    border-color: #00f0ff;
+    background: rgba(0, 240, 255, 0.12);
+  }
+
   .dock-icon { font-size: 20px; }
   .dock-label { font-size: 10px; letter-spacing: 1px; color: #cdeeff; }
-  #drawer {
-    display: none; position: fixed; inset: 65px 8%; background: rgba(6, 14, 24, 0.97);
-    border: 1px solid #00f0ff; border-radius: 10px; padding: 20px; overflow-y: auto; z-index: 10;
-  }
-  .search-box {
-    width: 100%; padding: 10px; margin-top: 12px; background: rgba(0, 240, 255, 0.08);
-    border: 1px solid rgba(0, 240, 255, 0.4); color: #fff; border-radius: 6px;
-  }
-  .app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-top: 14px; }
-  .app-card {
-    background: rgba(0, 240, 255, 0.06); border: 1px solid rgba(0, 240, 255, 0.25);
-    padding: 12px; border-radius: 6px; cursor: pointer; font-size: 13px;
-  }
-  .app-card:hover { background: rgba(0, 240, 255, 0.22); border-color: #00f0ff; }
-</style>
-</head>
-<body>
- <!-- J.A.R.V.I.S. 12-Second Arc Reactor Boot Overlay -->
-<div id="jarvis-boot-screen">
-  <div class="reactor-container">
-    <div class="ring outer-ring"></div>
-    <div class="ring mid-ring"></div>
-    <div class="ring inner-ring"></div>
-    <div class="reactor-core"></div>
-  </div>
-  <div class="boot-text" id="boot-status">INITIALIZING J.A.R.V.I.S. INTERFACE...</div>
-  <div class="boot-bar-wrap">
-    <div class="boot-bar-fill"></div>
-  </div>
-</div>
 
-<style>
+  #drawer {
+    display: none;
+    position: fixed;
+    inset: 65px 8% 120px 8%;
+    background: rgba(6, 14, 24, 0.97);
+    border: 1px solid #00f0ff;
+    border-radius: 10px;
+    padding: 20px;
+    overflow-y: auto;
+    z-index: 10;
+  }
+
+  .search-box {
+    width: 100%;
+    padding: 10px;
+    margin-top: 12px;
+    background: rgba(0, 240, 255, 0.08);
+    border: 1px solid rgba(0, 240, 255, 0.4);
+    color: #fff;
+    border-radius: 6px;
+  }
+
+  .app-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .app-card {
+    background: rgba(0, 240, 255, 0.06);
+    border: 1px solid rgba(0, 240, 255, 0.25);
+    padding: 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+
+  .app-card:hover {
+    background: rgba(0, 240, 255, 0.22);
+    border-color: #00f0ff;
+  }
+
+  /* J.A.R.V.I.S. 12-Second Arc Reactor Boot Overlay */
   #jarvis-boot-screen {
     position: fixed;
     inset: 0;
@@ -109,7 +219,7 @@ color: #00ffff;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    z-index: 9999;
+    z-index: 99999;
     font-family: 'Courier New', monospace;
     color: #00f0ff;
     transition: opacity 1.2s ease-out;
@@ -208,7 +318,21 @@ color: #00ffff;
     100% { width: 100%; }
   }
 </style>
+</head>
+<body>
 
+<div id="jarvis-boot-screen">
+  <div class="reactor-container">
+    <div class="ring outer-ring"></div>
+    <div class="ring mid-ring"></div>
+    <div class="ring inner-ring"></div>
+    <div class="reactor-core"></div>
+  </div>
+  <div class="boot-text" id="boot-status">INITIALIZING J.A.R.V.I.S. INTERFACE...</div>
+  <div class="boot-bar-wrap">
+    <div class="boot-bar-fill"></div>
+  </div>
+</div>
 
 <div class="top-bar">
   <div><span class="badge">J.A.R.V.I.S.</span><span class="online">● ONLINE</span></div>
@@ -219,12 +343,12 @@ color: #00ffff;
 <div class="center-stage">
   <div class="core-ring" onclick="startVoice()">
     <div class="core-title">J.A.R.V.I.S.</div>
-    <div class="core-sub" id="status">Tap core or say "Open [App]"</div>
+    <div class="core-sub" id="status">Tap core or talk to J.A.R.V.I.S.</div>
   </div>
   <div class="controls">
     <button class="btn" onclick="startVoice()">🎙 VOICE COMMAND</button>
-    <button class="btn" onclick="toggleDrawer()">▦ ALL INSTALLED APPS</button><button id="btnLoadSim" class="jarvis-btn sim-btn" onclick="loadSimulation()">LOAD SIM</button>
-
+    <button class="btn" onclick="toggleDrawer()">▦ ALL INSTALLED APPS</button>
+    <button id="btnLoadSim" class="jarvis-btn sim-btn" onclick="loadSimulation()">LOAD SIM</button>
   </div>
 </div>
 
@@ -232,11 +356,20 @@ color: #00ffff;
 
 <div id="drawer">
   <div style="display:flex;justify-content:space-between;align-items:center;">
-    <strong>INSTALLED QUEST APPS & GAMES</strong>
+    <strong>INSTALLED QUEST APPS &amp; GAMES</strong>
     <button class="btn" onclick="toggleDrawer()">✕ CLOSE</button>
   </div>
   <input class="search-box" id="search" placeholder="Search installed apps..." oninput="renderApps(this.value)">
   <div class="app-grid" id="all-apps"></div>
+</div>
+
+<!-- J.A.R.V.I.S. AI Console Bar -->
+<div id="jarvis-console" style="position:fixed; bottom:16px; left:50%; transform:translateX(-50%); width:88%; max-width:660px; background:rgba(0, 18, 36, 0.94); border:1px solid #00f0ff; border-radius:10px; padding:12px; font-family:sans-serif; color:#00f0ff; z-index:9999; box-shadow:0 0 18px rgba(0,240,255,0.45);">
+  <div id="jarvis-log" style="font-size:14px; margin-bottom:8px; min-height:20px; max-height:60px; overflow-y:auto; letter-spacing:0.4px; color:#d8f8ff;">J.A.R.V.I.S. Online. Awaiting orders, Sir.</div>
+  <div style="display:flex; gap:8px;">
+    <input id="jarvis-input" type="text" placeholder="Ask J.A.R.V.I.S. anything..." style="flex:1; background:rgba(0,38,68,0.95); border:1px solid #00f0ff; color:#fff; padding:9px 12px; border-radius:6px; outline:none; font-size:14px;">
+    <button id="jarvis-send-btn" type="button" style="background:#00f0ff; color:#001428; border:none; padding:9px 16px; border-radius:6px; font-weight:bold; cursor:pointer;">SEND</button>
+  </div>
 </div>
 
 <script>
@@ -314,38 +447,69 @@ function startVoice() {
   if (window.QuestBridge && window.QuestBridge.listenVoice) {
     document.getElementById("status").textContent = "Listening to command...";
     window.QuestBridge.listenVoice();
+    return;
+  }
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRec) {
+    const rec = new SpeechRec();
+    rec.lang = "en-US";
+    rec.interimResults = false;
+    document.getElementById("status").textContent = "Listening via mic...";
+    rec.onresult = (e) => {
+      const transcript = e.results[0][0].transcript;
+      handleVoiceCommand(transcript);
+    };
+    rec.onerror = () => {
+      document.getElementById("status").textContent = "Mic error or permission denied";
+    };
+    rec.start();
   } else {
-    document.getElementById("status").textContent = "Voice unavailable";
+    document.getElementById("status").textContent = "Voice unavailable in this browser";
   }
 }
 
-function handleVoiceCommand(spokenRaw) {
+async function handleVoiceCommand(spokenRaw) {
   const spoken = spokenRaw.toLowerCase().replace(/\[unk\]/g, "").trim();
   document.getElementById("status").textContent = `Heard: "${spoken}"`;
-  const target = spoken.replace(/^(jarvis|cyber|open|launch|start)\s+/g, "").trim();
-  if (!target) return;
+  if (!spoken) return;
 
-  const dockMatch = DOCK_APPS.find(a =>
-    target.includes(a.name.toLowerCase()) || a.name.toLowerCase().includes(target)
-  );
-  if (dockMatch) {
-    if (window.QuestBridge.speak) window.QuestBridge.speak(`Opening ${dockMatch.name}`);
-    if (dockMatch.url) return window.open(dockMatch.url, "_blank");
-    if (dockMatch.pkg) return launchPkg(dockMatch.pkg, dockMatch.name);
+  const cleaned = spoken.replace(/^(hey\s+)?(jarvis|cyber)[,\s]+/i, "").trim();
+  const isLaunchIntent = /^(open|launch|start)\s+/i.test(cleaned);
+  const target = cleaned.replace(/^(open|launch|start)\s+/i, "").trim();
+
+  if (isLaunchIntent && target) {
+    const dockMatch = DOCK_APPS.find(a =>
+      target.includes(a.name.toLowerCase()) || a.name.toLowerCase().includes(target)
+    );
+    if (dockMatch) {
+      speakJarvis(`Opening ${dockMatch.name}, Sir.`);
+      if (dockMatch.url) return window.open(dockMatch.url, "_blank");
+      if (dockMatch.pkg) return launchPkg(dockMatch.pkg, dockMatch.name);
+    }
+
+    const words = target.split(/\s+/).filter(w => w.length > 2);
+    const appMatch = installedApps.find(a => {
+      const appName = a.name.toLowerCase();
+      return appName.includes(target) || target.includes(appName) || words.some(w => appName.includes(w));
+    });
+
+    if (appMatch) {
+      speakJarvis(`Launching ${appMatch.name}, Sir.`);
+      return launchPkg(appMatch.pkg, appMatch.name);
+    }
   }
 
-  const words = target.split(/\s+/).filter(w => w.length > 2);
-  const appMatch = installedApps.find(a => {
-    const appName = a.name.toLowerCase();
-    return appName.includes(target) || target.includes(appName) || words.some(w => appName.includes(w));
-  });
-
-  if (appMatch) {
-    if (window.QuestBridge.speak) window.QuestBridge.speak(`Launching ${appMatch.name}`);
-    launchPkg(appMatch.pkg, appMatch.name);
-  } else if (window.QuestBridge.speak) {
-    window.QuestBridge.speak(`I could not find ${target}`);
+  const log = document.getElementById("jarvis-log");
+  log.innerText = "Processing, Sir...";
+  const reply = await askJarvis(spokenRaw);
+  if (reply) {
+    log.innerText = "J.A.R.V.I.S.: " + reply;
+    document.getElementById("status").textContent = reply;
   }
+}
+
+function loadSimulation() {
+  window.location.href = 'ironman-hud.html';
 }
 
 setInterval(() => {
@@ -353,48 +517,48 @@ setInterval(() => {
 }, 1000);
 
 loadInstalledApps();
-</script>
- <script>
-  window.addEventListener('DOMContentLoaded', () => {
-    const statusText = document.getElementById('boot-status');
-    const bootScreen = document.getElementById('jarvis-boot-screen');
 
-    setTimeout(() => {
-      if (statusText) statusText.textContent = "CALIBRATING HUD OPTICS...";
-    }, 3500);
+// 12-Second Boot Sequence
+window.addEventListener('DOMContentLoaded', () => {
+  const statusText = document.getElementById('boot-status');
+  const bootScreen = document.getElementById('jarvis-boot-screen');
 
-    setTimeout(() => {
-      if (statusText) statusText.textContent = "LOADING VOSK VOICE MATRIX...";
-    }, 7000);
+  setTimeout(() => {
+    if (statusText) statusText.textContent = "CALIBRATING HUD OPTICS...";
+  }, 3500);
 
-    setTimeout(() => {
-      if (statusText) statusText.textContent = "SYSTEMS FULLY OPERATIONAL";
-    }, 9800);
+  setTimeout(() => {
+    if (statusText) statusText.textContent = "LOADING VOSK VOICE MATRIX...";
+  }, 7000);
 
-    setTimeout(() => {
-      if (bootScreen) bootScreen.classList.add('fade-out');
-    }, 10800);
+  setTimeout(() => {
+    if (statusText) statusText.textContent = "SYSTEMS FULLY OPERATIONAL";
+  }, 9800);
 
-    setTimeout(() => {
-      if (bootScreen) bootScreen.remove();
-    }, 12000);
-  });
-</script>
-<script>
-  // J.A.R.V.I.S. Built-In Sci-Fi HUD Sound Synthesizer (Zero Audio Files Needed)
-  const hudAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  setTimeout(() => {
+    if (bootScreen) bootScreen.classList.add('fade-out');
+  }, 10800);
 
-  function playHudTone(type) {
+  setTimeout(() => {
+    if (bootScreen) bootScreen.remove();
+  }, 12000);
+});
+
+// J.A.R.V.I.S. Built-In Sci-Fi HUD Sound Synthesizer
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+const hudAudioCtx = AudioCtx ? new AudioCtx() : null;
+
+function playHudTone(type) {
+  if (!hudAudioCtx) return;
+  try {
     if (hudAudioCtx.state === 'suspended') {
       hudAudioCtx.resume();
     }
-
     const osc = hudAudioCtx.createOscillator();
     const gain = hudAudioCtx.createGain();
     const now = hudAudioCtx.currentTime;
 
     if (type === 'hover') {
-      // Subtle, ultra-short holographic tick when pointing at an icon
       osc.type = 'sine';
       osc.frequency.setValueAtTime(1200, now);
       osc.frequency.exponentialRampToValueAtTime(1600, now + 0.03);
@@ -405,7 +569,6 @@ loadInstalledApps();
       osc.start(now);
       osc.stop(now + 0.04);
     } else if (type === 'click') {
-      // Crisp two-stage Iron Man HUD confirmation chirp
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(750, now);
       osc.frequency.exponentialRampToValueAtTime(1450, now + 0.08);
@@ -416,129 +579,161 @@ loadInstalledApps();
       osc.start(now);
       osc.stop(now + 0.12);
     }
+  } catch (e) {}
+}
+
+document.addEventListener('pointerover', (e) => {
+  const target = e.target.closest('button, a, .app-card, .app-item, .dock-item, [onclick]');
+  if (target && !target.dataset.hudHovered) {
+    target.dataset.hudHovered = 'true';
+    playHudTone('hover');
+  }
+});
+
+document.addEventListener('pointerout', (e) => {
+  const target = e.target.closest('button, a, .app-card, .app-item, .dock-item, [onclick]');
+  if (target) {
+    delete target.dataset.hudHovered;
+  }
+});
+
+document.addEventListener('pointerdown', (e) => {
+  const target = e.target.closest('button, a, .app-card, .app-item, .dock-item, [onclick]');
+  if (target) {
+    playHudTone('click');
+  }
+});
+
+// Gemini AI + Speech Synthesis
+const GEMINI_API_KEY = "AQ.Ab8RN6KUMJb6iVZ7TLMY42nDLy2qGPBeEnO70mzQTaCb_vphfg";
+const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash"];
+const chatHistory = [];
+
+function speakJarvis(text) {
+  const cleanForSpeech = text
+    .replace(/[*_`#>-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 260);
+
+  if (!cleanForSpeech) return;
+
+  if (window.QuestBridge && window.QuestBridge.speak) {
+    window.QuestBridge.speak(cleanForSpeech);
+    return;
   }
 
-  // Automatically attach hover & click sounds to all buttons, links, and app tiles
-  document.addEventListener('pointerover', (e) => {
-    const target = e.target.closest('button, a, .app-card, .app-item, [onclick]');
-    if (target && !target.dataset.hudHovered) {
-      target.dataset.hudHovered = 'true';
-      playHudTone('hover');
+  const encoded = encodeURIComponent(cleanForSpeech);
+  const ttsBase = "https://api.streamelements." + "com/kappa/v2/speech?voice=Brian&text=";
+  const audio = new Audio(ttsBase + encoded);
+
+  audio.play().catch(() => {
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(cleanForSpeech);
+      utter.rate = 1.02;
+      utter.pitch = 0.92;
+      const voices = window.speechSynthesis.getVoices();
+      const gbVoice = voices.find(v => v.lang && v.lang.startsWith("en-GB"));
+      if (gbVoice) utter.voice = gbVoice;
+      window.speechSynthesis.speak(utter);
     }
   });
+}
 
-  document.addEventListener('pointerout', (e) => {
-    const target = e.target.closest('button, a, .app-card, .app-item, [onclick]');
-    if (target) {
-      delete target.dataset.hudHovered;
-    }
-  });
+async function callGeminiModel(model, contents) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
-  document.addEventListener('pointerdown', (e) => {
-    const target = e.target.closest('button, a, .app-card, .app-item, [onclick]');
-    if (target) {
-      playHudTone('click');
-    }
-    function loadSimulation() {
-    window.location.href = 'ironman-hud.html';
-  }
-</script>
-
-<!-- J.A.R.V.I.S. AI Console Bar -->
-<div id="jarvis-console" style="position:fixed; bottom:20px; left:50%; transform:translateX(-50%); width:88%; max-width:620px; background:rgba(0, 18, 36, 0.92); border:1px solid #00f0ff; border-radius:10px; padding:12px; font-family:sans-serif; color:#00f0ff; z-index:9999; box-shadow:0 0 18px rgba(0,240,255,0.45);">
-  <div id="jarvis-log" style="font-size:14px; margin-bottom:8px; min-height:20px; letter-spacing:0.5px;">J.A.R.V.I.S. Online. Awaiting orders, Sir.</div>
-  <div style="display:flex; gap:8px;">
-    <input id="jarvis-input" type="text" placeholder="Ask J.A.R.V.I.S. anything..." style="flex:1; background:rgba(0,38,68,0.95); border:1px solid #00f0ff; color:#fff; padding:9px 12px; border-radius:6px; outline:none; font-size:14px;">
-    <button id="jarvis-send-btn" type="button" style="background:#00f0ff; color:#001428; border:none; padding:9px 16px; border-radius:6px; font-weight:bold; cursor:pointer;">SEND</button>
-  </div>
-</div>
-
-<script>
-  const GEMINI_API_KEY = "AQ.Ab8RN6KUMJb6iVZ7TLMY42nDLy2qGPBeEnO70mzQTaCb_vphfg";
-
-  function speakJarvis(text) {
-    if (window.QuestBridge && window.QuestBridge.speak) {
-      window.QuestBridge.speak(text);
-    }
-    const cleanText = encodeURIComponent(text.slice(0, 200));
-    const ttsBase = "https://api.streamelements." + "com/kappa/v2/speech?voice=Brian&text=";
-    const audio = new Audio(ttsBase + cleanText);
-    audio.play().catch(function(err) { console.log("Audio error:", err); });
-  }
-
-  async function askJarvis(userCommand) {
-    const log = document.getElementById("jarvis-log");
-    const host = "https://generativelanguage." + "googleapis.com";
-    const path = "/v1beta/models/gemma-3-4b-it:generateContent";
-const url = host + path;
-
-  
-    try {
-      const response = await fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": GEMINI_API_KEY
-      
-       
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                {
-                  text: "System Instruction: You are J.A.R.V.I.S., Tony Stark's AI assistant. Address the user as Sir. Keep replies calm, helpful, and under two sentences.\n\nUser Command: " + userCommand
-                }
-              ]
-            }
-          ],
-          generationConfig: {
-            maxOutputTokens: 100
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": GEMINI_API_KEY
+    },
+    body: JSON.stringify({
+      systemInstruction: {
+        parts: [
+          {
+            text: "You are J.A.R.V.I.S., Tony Stark's AI assistant running inside a Meta Quest VR HUD launcher. Address the user as Sir. Keep replies calm, witty, helpful, and concise (under 2-3 short spoken sentences, no markdown)."
           }
-        })
-      });
+        ]
+      },
+      contents: contents,
+      generationConfig: {
+        maxOutputTokens: 350
+      }
+    })
+  });
 
-      const data = await response.json();
+  return response.json();
+}
 
-      if (data.candidates && data.candidates.length > 0) {
-        const reply = data.candidates[0].content.parts[0].text;
+async function askJarvis(userCommand) {
+  const log = document.getElementById("jarvis-log");
+  chatHistory.push({ role: "user", parts: [{ text: userCommand }] });
+
+  while (chatHistory.length > 10) {
+    chatHistory.shift();
+  }
+
+  try {
+    let data = null;
+    for (const model of GEMINI_MODELS) {
+      data = await callGeminiModel(model, chatHistory);
+      if (data.candidates && data.candidates.length > 0) break;
+      if (data.error && data.error.code !== 404 && data.error.status !== "NOT_FOUND") break;
+    }
+
+    if (data && data.candidates && data.candidates.length > 0) {
+      const parts = data.candidates[0].content?.parts || [];
+      const reply = parts
+        .filter(p => !p.thought && p.text)
+        .map(p => p.text)
+        .join("")
+        .trim();
+
+      if (reply) {
+        chatHistory.push({ role: "model", parts: [{ text: reply }] });
         speakJarvis(reply);
         return reply;
-      } else if (data.error) {
-        log.innerText = "API Error: " + data.error.message;
-        return null;
-      } else {
-        log.innerText = "Unexpected response from server, Sir.";
-        return null;
       }
-    } catch (error) {
-      log.innerText = "Network Error: " + error.message;
+    }
+
+    chatHistory.pop();
+
+    if (data && data.error) {
+      log.innerText = "API Error: " + data.error.message;
       return null;
     }
+
+    log.innerText = "Unexpected response from server, Sir.";
+    return null;
+  } catch (error) {
+    chatHistory.pop();
+    log.innerText = "Network Error: " + error.message;
+    return null;
   }
+}
 
-  async function sendCommand() {
-    const input = document.getElementById("jarvis-input");
-    const log = document.getElementById("jarvis-log");
-    const text = input.value.trim();
-    if (!text) return;
+async function sendCommand() {
+  const input = document.getElementById("jarvis-input");
+  const log = document.getElementById("jarvis-log");
+  const text = input.value.trim();
+  if (!text) return;
 
-    input.value = "";
-    log.innerText = "Processing, Sir...";
-    const reply = await askJarvis(text);
-    if (reply) {
-      log.innerText = "J.A.R.V.I.S.: " + reply;
-    }
+  input.value = "";
+  log.innerText = "Processing, Sir...";
+  const reply = await askJarvis(text);
+  if (reply) {
+    log.innerText = "J.A.R.V.I.S.: " + reply;
   }
+}
 
-  document.getElementById("jarvis-send-btn").addEventListener("click", sendCommand);
-  document.getElementById("jarvis-input").addEventListener("keydown", function(e) {
-    if (e.key === "Enter") sendCommand();
-  });
+document.getElementById("jarvis-send-btn").addEventListener("click", sendCommand);
+document.getElementById("jarvis-input").addEventListener("keydown", function(e) {
+  if (e.key === "Enter") sendCommand();
+});
 </script>
-
 
 </body>
 </html>
-
-  
