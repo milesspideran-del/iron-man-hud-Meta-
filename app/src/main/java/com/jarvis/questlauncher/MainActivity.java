@@ -2,7 +2,10 @@ package com.jarvis.questlauncher;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.media.MediaPlayer;
@@ -21,7 +24,6 @@ import org.vosk.Model;
 import org.vosk.Recognizer;
 import org.vosk.android.RecognitionListener;
 import org.vosk.android.SpeechService;
-import org.vosk.android.StorageService;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
@@ -30,6 +32,7 @@ import java.util.Locale;
 
 public class MainActivity extends Activity implements RecognitionListener {
     private static final int PERMISSION_REQUEST_CODE = 100;
+    public static volatile boolean isActivityInForeground = false;
 
     private WebView webView;
     private TextToSpeech tts;
@@ -40,6 +43,31 @@ public class MainActivity extends Activity implements RecognitionListener {
     private boolean pageLoaded = false;
     private boolean pendingWakeTrigger = false;
     private boolean wakeServiceStarted = false;
+    private boolean wakeReceiverRegistered = false;
+    private String lastWakeStatus = "";
+
+    private final BroadcastReceiver wakeBridgeReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null || intent.getAction() == null) return;
+            String action = intent.getAction();
+            if (JarvisWakeService.ACTION_WAKE_DETECTED.equals(action)) {
+                if (pageLoaded && model != null) {
+                    triggerJsWake();
+                } else {
+                    pendingWakeTrigger = true;
+                }
+            } else if (JarvisWakeService.ACTION_WAKE_STATUS.equals(action)) {
+                String status = intent.getStringExtra(JarvisWakeService.EXTRA_STATUS_TEXT);
+                if (status != null && !status.isEmpty()) {
+                    lastWakeStatus = status;
+                    if (!isListening) {
+                        setHudStatus(status);
+                    }
+                }
+            }
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -73,10 +101,12 @@ public class MainActivity extends Activity implements RecognitionListener {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 pageLoaded = true;
-                if (wakeServiceStarted) {
+                if (!lastWakeStatus.isEmpty()) {
+                    setHudStatus(lastWakeStatus);
+                } else if (wakeServiceStarted) {
                     updateWakeStatusOnHud();
                 } else if (model != null) {
-                    webView.evaluateJavascript("var el=document.getElementById('status'); if(el) el.textContent='J.A.R.V.I.S. Voice Ready';", null);
+                    setHudStatus("J.A.R.V.I.S. Voice Ready");
                 }
                 if (pendingWakeTrigger && model != null) {
                     pendingWakeTrigger = false;
@@ -92,26 +122,47 @@ public class MainActivity extends Activity implements RecognitionListener {
         webView.loadUrl("file:///android_asset/jarvis-launcher.html");
         setContentView(webView);
 
-        StorageService.unpack(this, "model-en-us", "model",
-            unpackedModel -> {
-                this.model = unpackedModel;
+        registerWakeBridgeReceiver();
+
+        JarvisWakeService.loadSharedModel(this, new JarvisWakeService.ModelCallback() {
+            @Override
+            public void onModelReady(Model unpackedModel) {
+                model = unpackedModel;
                 runOnUiThread(() -> {
-                    if (wakeServiceStarted) {
+                    if (!lastWakeStatus.isEmpty()) {
+                        setHudStatus(lastWakeStatus);
+                    } else if (wakeServiceStarted) {
                         updateWakeStatusOnHud();
                     } else {
-                        webView.evaluateJavascript("var el=document.getElementById('status'); if(el) el.textContent='J.A.R.V.I.S. Voice Ready';", null);
+                        setHudStatus("J.A.R.V.I.S. Voice Ready");
                     }
                     if (pendingWakeTrigger && pageLoaded) {
                         pendingWakeTrigger = false;
                         triggerJsWake();
                     }
                 });
-            },
-            exception -> runOnUiThread(() -> webView.evaluateJavascript("var el=document.getElementById('status'); if(el) el.textContent='Voice model load error';", null))
-        );
+            }
+
+            @Override
+            public void onModelError(Exception e) {
+                runOnUiThread(() -> setHudStatus("Voice model load error"));
+            }
+        });
 
         requestAllRequiredPermissions();
         handleWakeIntent(getIntent());
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        isActivityInForeground = true;
+    }
+
+    @Override
+    protected void onPause() {
+        isActivityInForeground = false;
+        super.onPause();
     }
 
     @Override
@@ -119,6 +170,19 @@ public class MainActivity extends Activity implements RecognitionListener {
         super.onNewIntent(intent);
         setIntent(intent);
         handleWakeIntent(intent);
+    }
+
+    private void registerWakeBridgeReceiver() {
+        if (wakeReceiverRegistered) return;
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(JarvisWakeService.ACTION_WAKE_DETECTED);
+        filter.addAction(JarvisWakeService.ACTION_WAKE_STATUS);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(wakeBridgeReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(wakeBridgeReceiver, filter);
+        }
+        wakeReceiverRegistered = true;
     }
 
     private void handleWakeIntent(Intent intent) {
@@ -134,6 +198,15 @@ public class MainActivity extends Activity implements RecognitionListener {
 
     private void triggerJsWake() {
         runOnUiThread(() -> webView.evaluateJavascript("if (window.onJarvisWake) { window.onJarvisWake(); }", null));
+    }
+
+    private void setHudStatus(String text) {
+        if (!pageLoaded || webView == null || text == null) return;
+        String jsArg = JSONObject.quote(text);
+        runOnUiThread(() -> webView.evaluateJavascript(
+            "var el=document.getElementById('status'); if(el) el.textContent=" + jsArg + ";",
+            null
+        ));
     }
 
     private void requestAllRequiredPermissions() {
@@ -182,14 +255,12 @@ public class MainActivity extends Activity implements RecognitionListener {
 
     private void updateWakeStatusOnHud() {
         if (!pageLoaded || webView == null) return;
-        String msg = (model != null)
-            ? "J.A.R.V.I.S. Voice Ready • \"Hey Jarvis\" Active"
-            : "Background \"Hey Jarvis\" Listener Active";
-        String jsArg = JSONObject.quote(msg);
-        runOnUiThread(() -> webView.evaluateJavascript(
-            "var el=document.getElementById('status'); if(el) el.textContent=" + jsArg + ";",
-            null
-        ));
+        String msg = !lastWakeStatus.isEmpty()
+            ? lastWakeStatus
+            : ((model != null)
+                ? "J.A.R.V.I.S. Voice Ready • \"Hey Jarvis\" Active"
+                : "Background \"Hey Jarvis\" Listener Active");
+        setHudStatus(msg);
     }
 
     private void sendWakeServiceAction(String action) {
@@ -232,8 +303,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         try {
             String partial = new JSONObject(hypothesis).optString("partial", "").trim();
             if (!partial.isEmpty()) {
-                String jsArg = JSONObject.quote("Hearing: " + partial + "...");
-                runOnUiThread(() -> webView.evaluateJavascript("document.getElementById('status').textContent=" + jsArg, null));
+                setHudStatus("Hearing: " + partial + "...");
             }
         } catch (Exception ignored) {}
     }
@@ -266,7 +336,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     public void onError(Exception e) {
         stopVoiceService();
         runOnUiThread(() -> {
-            webView.evaluateJavascript("document.getElementById('status').textContent='Mic error - check permissions'", null);
+            setHudStatus("Mic error - check permissions");
             webView.evaluateJavascript("if (window.resumeBackgroundWake) { window.resumeBackgroundWake(); }", null);
         });
     }
@@ -280,6 +350,13 @@ public class MainActivity extends Activity implements RecognitionListener {
 
     @Override
     protected void onDestroy() {
+        isActivityInForeground = false;
+        if (wakeReceiverRegistered) {
+            try {
+                unregisterReceiver(wakeBridgeReceiver);
+            } catch (Exception ignored) {}
+            wakeReceiverRegistered = false;
+        }
         stopVoiceService();
         stopVoicePlayer();
         if (tts != null) {
@@ -322,11 +399,11 @@ public class MainActivity extends Activity implements RecognitionListener {
             runOnUiThread(() -> {
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, PERMISSION_REQUEST_CODE);
-                    webView.evaluateJavascript("document.getElementById('status').textContent='Please allow Mic permission'", null);
+                    setHudStatus("Please allow Mic permission");
                     return;
                 }
                 if (model == null) {
-                    webView.evaluateJavascript("document.getElementById('status').textContent='Loading voice engine...'", null);
+                    setHudStatus("Loading voice engine...");
                     return;
                 }
                 try {
@@ -336,11 +413,11 @@ public class MainActivity extends Activity implements RecognitionListener {
                     speechService = new SpeechService(rec, 16000.0f);
                     isListening = true;
                     speechService.startListening(MainActivity.this, 12000);
-                    webView.evaluateJavascript("document.getElementById('status').textContent='Listening... Speak now'", null);
+                    setHudStatus("Listening... Speak now");
                 } catch (Exception e) {
                     isListening = false;
                     sendWakeServiceAction(JarvisWakeService.ACTION_RESUME_WAKE);
-                    webView.evaluateJavascript("document.getElementById('status').textContent='Allow Mic in Quest Settings'", null);
+                    setHudStatus("Allow Mic in Quest Settings");
                 }
             });
         }
