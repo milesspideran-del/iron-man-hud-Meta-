@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.media.MediaPlayer;
+import android.os.Build;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.util.Base64;
@@ -23,16 +24,21 @@ import org.vosk.android.SpeechService;
 import org.vosk.android.StorageService;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends Activity implements RecognitionListener {
+    private static final int PERMISSION_REQUEST_CODE = 100;
+
     private WebView webView;
     private TextToSpeech tts;
     private Model model;
     private SpeechService speechService;
     private MediaPlayer voicePlayer;
     private boolean isListening = false;
+    private boolean pageLoaded = false;
+    private boolean pendingWakeTrigger = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -42,10 +48,6 @@ public class MainActivity extends Activity implements RecognitionListener {
         if (bootPlayer != null) {
             bootPlayer.setOnCompletionListener(MediaPlayer::release);
             bootPlayer.start();
-        }
-
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 100);
         }
 
         tts = new TextToSpeech(this, status -> {
@@ -65,19 +67,120 @@ public class MainActivity extends Activity implements RecognitionListener {
         settings.setDomStorageEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
 
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                pageLoaded = true;
+                if (model != null) {
+                    webView.evaluateJavascript("document.getElementById('status').textContent='J.A.R.V.I.S. Voice Ready'", null);
+                }
+                if (pendingWakeTrigger && model != null) {
+                    pendingWakeTrigger = false;
+                    triggerJsWake();
+                }
+            }
+        });
         webView.setWebChromeClient(new WebChromeClient());
-        webView.addJavascriptInterface(new QuestBridge(), "QuestBridge");
+
+        QuestBridge bridge = new QuestBridge();
+        webView.addJavascriptInterface(bridge, "QuestBridge");
+        webView.addJavascriptInterface(bridge, "Android");
         webView.loadUrl("file:///android_asset/jarvis-launcher.html");
         setContentView(webView);
 
         StorageService.unpack(this, "model-en-us", "model",
             unpackedModel -> {
                 this.model = unpackedModel;
-                runOnUiThread(() -> webView.evaluateJavascript("document.getElementById('status').textContent='J.A.R.V.I.S. Voice Ready'", null));
+                runOnUiThread(() -> {
+                    webView.evaluateJavascript("document.getElementById('status').textContent='J.A.R.V.I.S. Voice Ready'", null);
+                    if (pendingWakeTrigger && pageLoaded) {
+                        pendingWakeTrigger = false;
+                        triggerJsWake();
+                    }
+                });
             },
             exception -> runOnUiThread(() -> webView.evaluateJavascript("document.getElementById('status').textContent='Voice model load error'", null))
         );
+
+        requestRequiredPermissionsAndStartWake();
+        handleWakeIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleWakeIntent(intent);
+    }
+
+    private void handleWakeIntent(Intent intent) {
+        if (intent != null && intent.getBooleanExtra(JarvisWakeService.EXTRA_WAKE_TRIGGERED, false)) {
+            intent.removeExtra(JarvisWakeService.EXTRA_WAKE_TRIGGERED);
+            if (pageLoaded && model != null) {
+                triggerJsWake();
+            } else {
+                pendingWakeTrigger = true;
+            }
+        }
+    }
+
+    private void triggerJsWake() {
+        runOnUiThread(() -> webView.evaluateJavascript("if (window.onJarvisWake) { window.onJarvisWake(); }", null));
+    }
+
+    private void requestRequiredPermissionsAndStartWake() {
+        List<String> needed = new ArrayList<>();
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.RECORD_AUDIO);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.BLUETOOTH_CONNECT);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.POST_NOTIFICATIONS);
+        }
+
+        if (!needed.isEmpty()) {
+            requestPermissions(needed.toArray(new String[0]), PERMISSION_REQUEST_CODE);
+        }
+
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startWakeService();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == PERMISSION_REQUEST_CODE &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startWakeService();
+        }
+    }
+
+    private void startWakeService() {
+        Intent serviceIntent = new Intent(this, JarvisWakeService.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(serviceIntent);
+        } else {
+            startService(serviceIntent);
+        }
+    }
+
+    private void sendWakeServiceAction(String action) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        Intent serviceIntent = new Intent(this, JarvisWakeService.class);
+        serviceIntent.setAction(action);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(serviceIntent);
+        } else {
+            startService(serviceIntent);
+        }
     }
 
     private void stopVoiceService() {
@@ -140,7 +243,10 @@ public class MainActivity extends Activity implements RecognitionListener {
     @Override
     public void onError(Exception e) {
         stopVoiceService();
-        runOnUiThread(() -> webView.evaluateJavascript("document.getElementById('status').textContent='Mic error - check permissions'", null));
+        runOnUiThread(() -> {
+            webView.evaluateJavascript("document.getElementById('status').textContent='Mic error - check permissions'", null);
+            webView.evaluateJavascript("if (window.resumeBackgroundWake) { window.resumeBackgroundWake(); }", null);
+        });
     }
 
     @Override
@@ -193,7 +299,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         public void listenVoice() {
             runOnUiThread(() -> {
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 100);
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, PERMISSION_REQUEST_CODE);
                     webView.evaluateJavascript("document.getElementById('status').textContent='Please allow Mic permission'", null);
                     return;
                 }
@@ -202,6 +308,7 @@ public class MainActivity extends Activity implements RecognitionListener {
                     return;
                 }
                 try {
+                    sendWakeServiceAction(JarvisWakeService.ACTION_PAUSE_WAKE);
                     stopVoiceService();
                     Recognizer rec = new Recognizer(model, 16000.0f);
                     speechService = new SpeechService(rec, 16000.0f);
@@ -210,9 +317,15 @@ public class MainActivity extends Activity implements RecognitionListener {
                     webView.evaluateJavascript("document.getElementById('status').textContent='Listening... Speak now'", null);
                 } catch (Exception e) {
                     isListening = false;
+                    sendWakeServiceAction(JarvisWakeService.ACTION_RESUME_WAKE);
                     webView.evaluateJavascript("document.getElementById('status').textContent='Allow Mic in Quest Settings'", null);
                 }
             });
+        }
+
+        @JavascriptInterface
+        public void resumeWakeListener() {
+            runOnUiThread(() -> sendWakeServiceAction(JarvisWakeService.ACTION_RESUME_WAKE));
         }
 
         @JavascriptInterface
