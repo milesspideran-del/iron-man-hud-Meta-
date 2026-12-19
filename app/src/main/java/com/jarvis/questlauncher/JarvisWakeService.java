@@ -30,17 +30,69 @@ import org.vosk.Recognizer;
 import org.vosk.android.RecognitionListener;
 import org.vosk.android.SpeechService;
 import org.vosk.android.StorageService;
+import java.util.ArrayList;
 import java.util.List;
 
 public class JarvisWakeService extends Service implements RecognitionListener {
     public static final String ACTION_PAUSE_WAKE = "com.jarvis.questlauncher.ACTION_PAUSE_WAKE";
     public static final String ACTION_RESUME_WAKE = "com.jarvis.questlauncher.ACTION_RESUME_WAKE";
+    public static final String ACTION_WAKE_DETECTED = "com.jarvis.questlauncher.ACTION_WAKE_DETECTED";
+    public static final String ACTION_WAKE_STATUS = "com.jarvis.questlauncher.ACTION_WAKE_STATUS";
     public static final String EXTRA_WAKE_TRIGGERED = "JARVIS_WAKE_TRIGGERED";
+    public static final String EXTRA_STATUS_TEXT = "status_text";
 
     private static final String CHANNEL_ID = "jarvis_wake_channel";
     private static final int NOTIFICATION_ID = 1001;
     private static final long SILENCE_POLL_MS = 1000L;
     private static final long WAKE_RESUME_COOLDOWN_MS = 18000L;
+    private static final long BT_SCO_TIMEOUT_MS = 3000L;
+
+    public interface ModelCallback {
+        void onModelReady(Model model);
+        void onModelError(Exception e);
+    }
+
+    private static volatile Model sharedModel;
+    private static boolean isUnpacking = false;
+    private static final List<ModelCallback> pendingCallbacks = new ArrayList<>();
+
+    public static void loadSharedModel(Context context, ModelCallback callback) {
+        synchronized (JarvisWakeService.class) {
+            if (sharedModel != null) {
+                if (callback != null) callback.onModelReady(sharedModel);
+                return;
+            }
+            if (callback != null) pendingCallbacks.add(callback);
+            if (isUnpacking) return;
+            isUnpacking = true;
+        }
+
+        StorageService.unpack(context.getApplicationContext(), "model-en-us", "model",
+            unpackedModel -> {
+                List<ModelCallback> callbacks;
+                synchronized (JarvisWakeService.class) {
+                    sharedModel = unpackedModel;
+                    isUnpacking = false;
+                    callbacks = new ArrayList<>(pendingCallbacks);
+                    pendingCallbacks.clear();
+                }
+                for (ModelCallback cb : callbacks) {
+                    cb.onModelReady(unpackedModel);
+                }
+            },
+            exception -> {
+                List<ModelCallback> callbacks;
+                synchronized (JarvisWakeService.class) {
+                    isUnpacking = false;
+                    callbacks = new ArrayList<>(pendingCallbacks);
+                    pendingCallbacks.clear();
+                }
+                for (ModelCallback cb : callbacks) {
+                    cb.onModelError(exception);
+                }
+            }
+        );
+    }
 
     private AudioManager audioManager;
     private NotificationManager notificationManager;
@@ -49,10 +101,10 @@ public class JarvisWakeService extends Service implements RecognitionListener {
     private Handler mainHandler;
 
     private boolean isPausedForCommand = false;
-    private boolean isStartingModel = false;
     private boolean wasSilenced = false;
     private boolean usingBluetoothMic = false;
     private boolean receiverRegistered = false;
+    private String lastStatusBroadcast = "";
 
     private final Runnable silencePollRunnable = new Runnable() {
         @Override
@@ -71,6 +123,16 @@ public class JarvisWakeService extends Service implements RecognitionListener {
         }
     };
 
+    private final Runnable btScoTimeoutRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!usingBluetoothMic) {
+                disableBluetoothSco();
+                broadcastStatus("Wake: Listening ('Hey Jarvis' Active)");
+            }
+        }
+    };
+
     private final BroadcastReceiver audioRoutingReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -80,15 +142,16 @@ public class JarvisWakeService extends Service implements RecognitionListener {
             if (AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED.equals(action)) {
                 int state = intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1);
                 if (state == AudioManager.SCO_AUDIO_STATE_CONNECTED) {
-                    if (audioManager != null) {
-                        audioManager.setBluetoothScoOn(true);
-                    }
+                    if (mainHandler != null) mainHandler.removeCallbacks(btScoTimeoutRunnable);
+                    if (audioManager != null) audioManager.setBluetoothScoOn(true);
                     usingBluetoothMic = true;
-                    updateNotification("J.A.R.V.I.S. Online - Listening for 'Hey Jarvis' (BT Mic)");
+                    updateNotification("J.A.R.V.I.S. Online - Listening (BT Mic)");
+                    broadcastStatus("Wake: Listening ('Hey Jarvis' • BT Mic)");
                 } else if (state == AudioManager.SCO_AUDIO_STATE_DISCONNECTED) {
                     if (!isBluetoothHeadsetConnected()) {
                         disableBluetoothSco();
                         updateNotification("J.A.R.V.I.S. Online - Listening for 'Hey Jarvis'");
+                        broadcastStatus("Wake: Listening ('Hey Jarvis' Active)");
                         if (!isPausedForCommand && model != null) {
                             restartWakeListener();
                         }
@@ -104,6 +167,7 @@ public class JarvisWakeService extends Service implements RecognitionListener {
                 } else if (btState == BluetoothProfile.STATE_DISCONNECTED) {
                     disableBluetoothSco();
                     updateNotification("J.A.R.V.I.S. Online - Listening for 'Hey Jarvis'");
+                    broadcastStatus("Wake: Listening ('Hey Jarvis' Active)");
                     if (!isPausedForCommand && model != null) {
                         restartWakeListener();
                     }
@@ -120,7 +184,7 @@ public class JarvisWakeService extends Service implements RecognitionListener {
         notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
 
         createNotificationChannel();
-        startAsForeground("J.A.R.V.I.S. Online - Listening for 'Hey Jarvis'");
+        startAsForeground("J.A.R.V.I.S. Online - Starting wake listener...");
         registerAudioReceivers();
         configureAudioRouting();
         loadVoskModelAndListen();
@@ -141,6 +205,15 @@ public class JarvisWakeService extends Service implements RecognitionListener {
             startWakeListener();
         }
         return START_STICKY;
+    }
+
+    private void broadcastStatus(String msg) {
+        if (msg == null || msg.equals(lastStatusBroadcast)) return;
+        lastStatusBroadcast = msg;
+        Intent i = new Intent(ACTION_WAKE_STATUS);
+        i.setPackage(getPackageName());
+        i.putExtra(EXTRA_STATUS_TEXT, msg);
+        sendBroadcast(i);
     }
 
     private void createNotificationChannel() {
@@ -189,6 +262,7 @@ public class JarvisWakeService extends Service implements RecognitionListener {
                 startForeground(NOTIFICATION_ID, notification);
             }
         } catch (Exception e) {
+            broadcastStatus("Wake FGS Error: " + e.getMessage());
             stopSelf();
         }
     }
@@ -247,17 +321,18 @@ public class JarvisWakeService extends Service implements RecognitionListener {
             if (isBluetoothHeadsetConnected()) {
                 audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
                 audioManager.startBluetoothSco();
-                audioManager.setBluetoothScoOn(true);
-                usingBluetoothMic = true;
-                updateNotification("J.A.R.V.I.S. Online - Listening for 'Hey Jarvis' (BT Mic)");
+                if (mainHandler != null) {
+                    mainHandler.removeCallbacks(btScoTimeoutRunnable);
+                    mainHandler.postDelayed(btScoTimeoutRunnable, BT_SCO_TIMEOUT_MS);
+                }
             } else {
                 disableBluetoothSco();
-                updateNotification("J.A.R.V.I.S. Online - Listening for 'Hey Jarvis'");
             }
         } catch (Exception ignored) {}
     }
 
     private void disableBluetoothSco() {
+        if (mainHandler != null) mainHandler.removeCallbacks(btScoTimeoutRunnable);
         if (audioManager == null) return;
         try {
             audioManager.setBluetoothScoOn(false);
@@ -268,26 +343,36 @@ public class JarvisWakeService extends Service implements RecognitionListener {
     }
 
     private void loadVoskModelAndListen() {
-        if (model != null || isStartingModel) return;
-        isStartingModel = true;
-        StorageService.unpack(this, "model-en-us", "model",
-            unpackedModel -> {
-                this.model = unpackedModel;
-                this.isStartingModel = false;
-                if (!isPausedForCommand) {
-                    startWakeListener();
+        if (model != null) {
+            if (!isPausedForCommand) startWakeListener();
+            return;
+        }
+        broadcastStatus("Wake: Loading voice model...");
+        loadSharedModel(this, new ModelCallback() {
+            @Override
+            public void onModelReady(Model readyModel) {
+                model = readyModel;
+                if (mainHandler != null) {
+                    mainHandler.post(() -> {
+                        if (!isPausedForCommand) {
+                            startWakeListener();
+                        }
+                    });
                 }
-            },
-            exception -> {
-                this.isStartingModel = false;
-                updateNotification("J.A.R.V.I.S. Voice Model Error");
             }
-        );
+
+            @Override
+            public void onModelError(Exception e) {
+                updateNotification("J.A.R.V.I.S. Voice Model Error");
+                broadcastStatus("Wake Model Error: " + e.getMessage());
+            }
+        });
     }
 
     private synchronized void startWakeListener() {
         if (isPausedForCommand || model == null) return;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            broadcastStatus("Wake Error: Mic permission missing");
             return;
         }
         try {
@@ -295,13 +380,22 @@ public class JarvisWakeService extends Service implements RecognitionListener {
             JSONArray wakeGrammar = new JSONArray();
             wakeGrammar.put("hey jarvis");
             wakeGrammar.put("jarvis");
+            wakeGrammar.put("hi jarvis");
+            wakeGrammar.put("okay jarvis");
+            wakeGrammar.put("hey jar vis");
+            wakeGrammar.put("jar vis");
             wakeGrammar.put("[unk]");
 
             Recognizer rec = new Recognizer(model, 16000.0f, wakeGrammar.toString());
             speechService = new SpeechService(rec, 16000.0f);
             speechService.startListening(this);
+            updateNotification("J.A.R.V.I.S. Online - Listening for 'Hey Jarvis'");
+            broadcastStatus(usingBluetoothMic
+                ? "Wake: Listening ('Hey Jarvis' • BT Mic)"
+                : "Wake: Listening ('Hey Jarvis' Active)");
         } catch (Exception e) {
             stopWakeListenerInternal();
+            broadcastStatus("Wake Start Error: " + e.getMessage());
         }
     }
 
@@ -368,12 +462,21 @@ public class JarvisWakeService extends Service implements RecognitionListener {
         if (isPausedForCommand || hypothesis == null) return;
         try {
             String heard = new JSONObject(hypothesis).optString(jsonKey, "").toLowerCase().trim();
-            if (heard.contains("hey jarvis") || heard.contains("jarvis")) {
+            if (heard.contains("jarvis") || heard.contains("jar vis")) {
                 pauseWakeListening(true);
-                Intent wakeIntent = new Intent(this, MainActivity.class);
-                wakeIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                wakeIntent.putExtra(EXTRA_WAKE_TRIGGERED, true);
-                startActivity(wakeIntent);
+
+                // Direct internal broadcast for instant trigger if MainActivity is already open
+                Intent directBroadcast = new Intent(ACTION_WAKE_DETECTED);
+                directBroadcast.setPackage(getPackageName());
+                sendBroadcast(directBroadcast);
+
+                // Also launch/bring MainActivity forward if currently in another VR app
+                if (!MainActivity.isActivityInForeground) {
+                    Intent wakeIntent = new Intent(this, MainActivity.class);
+                    wakeIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    wakeIntent.putExtra(EXTRA_WAKE_TRIGGERED, true);
+                    startActivity(wakeIntent);
+                }
             }
         } catch (Exception ignored) {}
     }
@@ -396,6 +499,7 @@ public class JarvisWakeService extends Service implements RecognitionListener {
     @Override
     public void onError(Exception e) {
         stopWakeListenerInternal();
+        broadcastStatus("Wake Mic Error: " + e.getMessage());
         if (!isPausedForCommand && mainHandler != null) {
             mainHandler.postDelayed(this::restartWakeListener, 1500);
         }
