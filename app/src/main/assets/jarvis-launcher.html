@@ -18,7 +18,8 @@
     flex-direction: column;
     justify-content: space-between;
     overflow: hidden;
-    padding: 16px 24px 115px 24px;
+    padding: 16px 24px 118px 24px;
+    position: relative;
   }
 
   .top-bar {
@@ -29,6 +30,8 @@
     padding-bottom: 10px;
     font-size: 13px;
     letter-spacing: 2px;
+    position: relative;
+    z-index: 50;
   }
 
   .badge {
@@ -50,6 +53,8 @@
     align-items: center;
     justify-content: center;
     flex: 1;
+    position: relative;
+    z-index: 10;
   }
 
   .core-ring {
@@ -100,6 +105,7 @@
     gap: 12px;
     margin-top: 18px;
     align-items: center;
+    position: relative;
   }
 
   .btn {
@@ -131,6 +137,7 @@
 
   .sim-btn:hover {
     background: rgba(0, 255, 255, 0.22);
+    box-shadow: 0 0 14px rgba(0, 243, 255, 0.35);
   }
 
   .dock {
@@ -144,6 +151,8 @@
     border-radius: 10px;
     max-width: 960px;
     margin: 0 auto;
+    position: relative;
+    z-index: 50;
   }
 
   .dock-item {
@@ -170,13 +179,13 @@
   #drawer {
     display: none;
     position: fixed;
-    inset: 65px 8% 120px 8%;
+    inset: 65px 8% 125px 8%;
     background: rgba(6, 14, 24, 0.97);
     border: 1px solid #00f0ff;
     border-radius: 10px;
     padding: 20px;
     overflow-y: auto;
-    z-index: 10;
+    z-index: 8500;
   }
 
   .search-box {
@@ -210,7 +219,284 @@
     border-color: #00f0ff;
   }
 
-  /* J.A.R.V.I.S. Arc Reactor Boot Overlay (with CSS auto-hide failsafe) */
+  /* Quick-Launch Sim Menu */
+  #sim-menu {
+    display: none;
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 90%;
+    max-width: 440px;
+    background: rgba(4, 14, 26, 0.96);
+    border: 1px solid #00f3ff;
+    border-radius: 10px;
+    padding: 16px;
+    z-index: 9500;
+    box-shadow: 0 0 28px rgba(0, 243, 255, 0.35), inset 0 0 20px rgba(0, 243, 255, 0.08);
+    backdrop-filter: blur(8px);
+  }
+
+  .sim-menu-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid rgba(0, 243, 255, 0.25);
+    font-size: 13px;
+    letter-spacing: 2px;
+    color: #fff;
+  }
+
+  .sim-option {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    text-align: left;
+    background: rgba(0, 243, 255, 0.07);
+    border: 1px solid rgba(0, 243, 255, 0.3);
+    color: #9beeff;
+    padding: 11px 13px;
+    border-radius: 7px;
+    cursor: pointer;
+    margin-bottom: 8px;
+    transition: 0.15s;
+  }
+
+  .sim-option:hover {
+    background: rgba(0, 243, 255, 0.2);
+    border-color: #00f3ff;
+    box-shadow: 0 0 12px rgba(0, 243, 255, 0.25);
+  }
+
+  .sim-option strong { color: #fff; font-size: 13px; letter-spacing: 1px; }
+  .sim-option span { font-size: 11px; color: #7ad7f0; }
+
+  /* Floating Draggable Holographic Card Stage */
+  #jarvis-hud-stage {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2000;
+    overflow: hidden;
+  }
+
+  #jarvis-hud-stage.is-dragging iframe {
+    pointer-events: none;
+  }
+
+  .jarvis-card {
+    position: fixed;
+    width: 420px;
+    height: 330px;
+    min-width: 260px;
+    min-height: 150px;
+    background: rgba(4, 12, 24, 0.9);
+    background-image:
+      linear-gradient(rgba(0, 243, 255, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 243, 255, 0.035) 1px, transparent 1px);
+    background-size: 20px 20px;
+    border: 1px solid #00f3ff;
+    border-radius: 10px;
+    box-shadow: 0 0 24px rgba(0, 243, 255, 0.28), inset 0 0 18px rgba(0, 243, 255, 0.08);
+    backdrop-filter: blur(8px);
+    display: flex;
+    flex-direction: column;
+    pointer-events: auto;
+    overflow: hidden;
+    animation: cardSpawn 0.22s ease-out;
+  }
+
+  .jarvis-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(0, 243, 255, 0.03) 0px,
+      rgba(0, 243, 255, 0.03) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  .jarvis-card.pinned {
+    border-color: #00ffaa;
+    box-shadow: 0 0 26px rgba(0, 255, 170, 0.35), inset 0 0 18px rgba(0, 255, 170, 0.09);
+  }
+
+  .jarvis-card.alert-card {
+    border-color: #ffb800;
+    box-shadow: 0 0 30px rgba(255, 184, 0, 0.45), inset 0 0 18px rgba(255, 184, 0, 0.12);
+  }
+
+  .jarvis-card.minimized {
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  .jarvis-card.minimized .jarvis-card-body,
+  .jarvis-card.minimized .jarvis-card-resize {
+    display: none;
+  }
+
+  @keyframes cardSpawn {
+    0% { opacity: 0; transform: scale(0.92); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+
+  .jarvis-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    background: rgba(0, 243, 255, 0.12);
+    border-bottom: 1px solid rgba(0, 243, 255, 0.35);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    position: relative;
+    z-index: 4;
+  }
+
+  .jarvis-card.pinned .jarvis-card-header {
+    background: rgba(0, 255, 170, 0.14);
+    border-bottom-color: rgba(0, 255, 170, 0.4);
+    cursor: default;
+  }
+
+  .jarvis-card.alert-card .jarvis-card-header {
+    background: rgba(255, 184, 0, 0.18);
+    border-bottom-color: rgba(255, 184, 0, 0.45);
+  }
+
+  .jarvis-card-header:active {
+    cursor: grabbing;
+  }
+
+  .jarvis-card-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .jarvis-card-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #00f3ff;
+    box-shadow: 0 0 8px #00f3ff;
+    flex-shrink: 0;
+  }
+
+  .jarvis-card.pinned .jarvis-card-dot {
+    background: #00ffaa;
+    box-shadow: 0 0 8px #00ffaa;
+  }
+
+  .jarvis-card.alert-card .jarvis-card-dot {
+    background: #ffb800;
+    box-shadow: 0 0 8px #ffb800;
+  }
+
+  .jarvis-card-title {
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 1.5px;
+    color: #e6fbff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+  }
+
+  .jarvis-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .jarvis-card-btn {
+    background: rgba(6, 18, 34, 0.85);
+    border: 1px solid rgba(0, 243, 255, 0.45);
+    color: #9beeff;
+    width: 24px;
+    height: 22px;
+    border-radius: 4px;
+    font-size: 11px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .jarvis-card-btn:hover {
+    background: rgba(0, 243, 255, 0.25);
+    color: #fff;
+  }
+
+  .jarvis-card-btn.active {
+    background: rgba(0, 255, 170, 0.25);
+    border-color: #00ffaa;
+    color: #00ffaa;
+  }
+
+  .jarvis-card-btn.close:hover {
+    background: rgba(255, 65, 90, 0.35);
+    border-color: #ff415a;
+    color: #fff;
+  }
+
+  .jarvis-card-body {
+    flex: 1;
+    position: relative;
+    z-index: 2;
+    overflow: hidden;
+    background: rgba(2, 8, 16, 0.65);
+  }
+
+  .jarvis-focus-shield {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    background: transparent;
+    pointer-events: auto;
+  }
+
+  .jarvis-card.is-front .jarvis-focus-shield {
+    display: none;
+    pointer-events: none;
+  }
+
+  .jarvis-card-frame {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: block;
+    background: transparent;
+  }
+
+  .jarvis-card-resize {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 16px;
+    height: 16px;
+    cursor: nwse-resize;
+    touch-action: none;
+    z-index: 7;
+    background: linear-gradient(135deg, transparent 50%, rgba(0, 243, 255, 0.65) 50%);
+  }
+
+  /* Boot Screen */
   #jarvis-boot-screen {
     position: fixed;
     inset: 0;
@@ -379,11 +665,38 @@
   <div class="controls">
     <button class="btn" onclick="startVoice()">🎙 VOICE COMMAND</button>
     <button class="btn" onclick="toggleDrawer()">▦ ALL INSTALLED APPS</button>
-    <button id="btnLoadSim" class="jarvis-btn sim-btn" onclick="loadSimulation()">LOAD SIM</button>
+    <button id="btnLoadSim" class="jarvis-btn sim-btn" onclick="toggleSimMenu()">LOAD SIM</button>
   </div>
 </div>
 
 <div class="dock" id="dock"></div>
+
+<!-- Draggable Floating Holographic Card Container -->
+<div id="jarvis-hud-stage"></div>
+
+<!-- Quick-Launch Simulation Menu -->
+<div id="sim-menu">
+  <div class="sim-menu-header">
+    <span>HOLOGRAPHIC SIMULATIONS</span>
+    <button class="jarvis-card-btn close" onclick="toggleSimMenu(false)">✕</button>
+  </div>
+  <button class="sim-option" onclick="launchBuiltInSim('blackhole')">
+    <strong>🕳 BLACK HOLE &amp; ACCRETION DISK</strong>
+    <span>Relativistic gravity simulation with Mass &amp; Spin sliders</span>
+  </button>
+  <button class="sim-option" onclick="launchBuiltInSim('orb')">
+    <strong>🌐 AUDIO-REACTIVE 3D PARTICLE CORE</strong>
+    <span>3D holographic particle orb with mic &amp; harmonic pulse modes</span>
+  </button>
+  <button class="sim-option" onclick="launchBuiltInSim('timer')">
+    <strong>⏱ HOLOGRAPHIC TIMER &amp; REMINDERS</strong>
+    <span>Countdown timer, scheduled reminders &amp; quick tasks</span>
+  </button>
+  <button class="sim-option" onclick="openMemoryCard(); toggleSimMenu(false);">
+    <strong>🧠 PERSISTENT MEMORY &amp; ALERTS</strong>
+    <span>Inspect or clear saved J.A.R.V.I.S. facts and reminders</span>
+  </button>
+</div>
 
 <div id="drawer">
   <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -395,10 +708,11 @@
 </div>
 
 <!-- J.A.R.V.I.S. AI Console Bar -->
-<div id="jarvis-console" style="position:fixed; bottom:16px; left:50%; transform:translateX(-50%); width:90%; max-width:680px; background:rgba(0, 18, 36, 0.94); border:1px solid #00f0ff; border-radius:10px; padding:12px; font-family:sans-serif; color:#00f0ff; z-index:9999; box-shadow:0 0 18px rgba(0,240,255,0.45);">
+<div id="jarvis-console" style="position:fixed; bottom:16px; left:50%; transform:translateX(-50%); width:90%; max-width:700px; background:rgba(0, 18, 36, 0.94); border:1px solid #00f0ff; border-radius:10px; padding:12px; font-family:sans-serif; color:#00f0ff; z-index:9000; box-shadow:0 0 18px rgba(0,240,255,0.45);">
   <div id="jarvis-log" style="font-size:14px; margin-bottom:8px; min-height:20px; max-height:60px; overflow-y:auto; letter-spacing:0.4px; color:#d8f8ff;">J.A.R.V.I.S. Online. Awaiting orders, Sir.</div>
   <div style="display:flex; gap:8px;">
-    <input id="jarvis-input" type="text" placeholder="Ask J.A.R.V.I.S. anything..." style="flex:1; background:rgba(0,38,68,0.95); border:1px solid #00f0ff; color:#fff; padding:9px 12px; border-radius:6px; outline:none; font-size:14px;">
+    <input id="jarvis-input" type="text" placeholder="Ask J.A.R.V.I.S. for a simulation, timer, chart, or question..." style="flex:1; background:rgba(0,38,68,0.95); border:1px solid #00f0ff; color:#fff; padding:9px 12px; border-radius:6px; outline:none; font-size:14px;">
+    <button id="jarvis-mem-btn" type="button" style="background:rgba(0,240,255,0.12); color:#00f0ff; border:1px solid rgba(0,240,255,0.5); padding:9px 11px; border-radius:6px; font-weight:bold; cursor:pointer;" title="Saved Memory &amp; Reminders">🧠</button>
     <button id="jarvis-test-voice" type="button" style="background:rgba(0,240,255,0.15); color:#00f0ff; border:1px solid #00f0ff; padding:9px 12px; border-radius:6px; font-weight:bold; cursor:pointer;" title="Test J.A.R.V.I.S. Voice">🔊 TEST</button>
     <button id="jarvis-send-btn" type="button" style="background:#00f0ff; color:#001428; border:none; padding:9px 16px; border-radius:6px; font-weight:bold; cursor:pointer;">SEND</button>
   </div>
@@ -483,6 +797,12 @@ function toggleDrawer() {
   d.style.display = d.style.display === "block" ? "none" : "block";
 }
 
+function toggleSimMenu(forceState) {
+  const menu = document.getElementById("sim-menu");
+  const show = typeof forceState === "boolean" ? forceState : menu.style.display !== "block";
+  menu.style.display = show ? "block" : "none";
+}
+
 function startVoice() {
   unlockJarvisAudio();
   if (window.QuestBridge && window.QuestBridge.listenVoice) {
@@ -503,7 +823,7 @@ function startVoice() {
     rec.onerror = () => {
       const msg = "Microphone error, Sir. Please try again.";
       document.getElementById("status").textContent = msg;
-      speakJarvis(msg);
+      speakJarvisText(msg);
     };
     rec.start();
   } else {
@@ -524,13 +844,12 @@ async function handleVoiceCommand(spokenRaw) {
     const retryMsg = "I didn't quite catch that, Sir. Please speak a little closer to the mic.";
     statusEl.textContent = retryMsg;
     log.innerText = "J.A.R.V.I.S.: " + retryMsg;
-    speakJarvis(retryMsg);
+    speakJarvisText(retryMsg);
     return;
   }
 
   statusEl.textContent = `Heard: "${spoken}"`;
 
-  // Strip common Vosk mishearings of "Jarvis"
   const cleaned = spoken
     .replace(/^(hey\s+)?(jarvis|jar\s*vis|jar\s*this|garvis|travis|cyber)[,\s]*/i, "")
     .trim();
@@ -545,7 +864,7 @@ async function handleVoiceCommand(spokenRaw) {
       return targetCompact.includes(dCompact) || dCompact.includes(targetCompact);
     });
     if (dockMatch) {
-      speakJarvis(`Opening ${dockMatch.name}, Sir.`);
+      speakJarvisText(`Opening ${dockMatch.name}, Sir.`);
       if (dockMatch.url) return window.open(dockMatch.url, "_blank");
       if (dockMatch.pkg) return launchPkg(dockMatch.pkg, dockMatch.name);
     }
@@ -560,23 +879,18 @@ async function handleVoiceCommand(spokenRaw) {
     });
 
     if (appMatch) {
-      speakJarvis(`Launching ${appMatch.name}, Sir.`);
+      speakJarvisText(`Launching ${appMatch.name}, Sir.`);
       return launchPkg(appMatch.pkg, appMatch.name);
     }
   }
 
-  // Send conversational or unclear voice text to Gemini J.A.R.V.I.S.
   log.innerText = `You said: "${spoken}" — Thinking, Sir...`;
   const promptForAI = `[Voice transcript from VR headset mic; minor speech-to-text typos possible]: ${spokenRaw}`;
-  const reply = await askJarvis(promptForAI, spokenRaw);
+  const reply = await askJarvis(promptForAI);
   if (reply) {
     log.innerText = "J.A.R.V.I.S.: " + reply;
     statusEl.textContent = reply;
   }
-}
-
-function loadSimulation() {
-  window.location.href = 'ironman-hud.html';
 }
 
 setInterval(() => {
@@ -585,7 +899,9 @@ setInterval(() => {
 
 loadInstalledApps();
 
+// ============================================================
 // J.A.R.V.I.S. Built-In Sci-Fi HUD Sound Synthesizer
+// ============================================================
 const AudioCtx = window.AudioContext || window.webkitAudioContext;
 const hudAudioCtx = AudioCtx ? new AudioCtx() : null;
 
@@ -619,12 +935,23 @@ function playHudTone(type) {
       gain.connect(hudAudioCtx.destination);
       osc.start(now);
       osc.stop(now + 0.12);
+    } else if (type === 'alert') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, now);
+      osc.frequency.setValueAtTime(1320, now + 0.12);
+      osc.frequency.setValueAtTime(1760, now + 0.24);
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      osc.connect(gain);
+      gain.connect(hudAudioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.46);
     }
   } catch (e) {}
 }
 
 document.addEventListener('pointerover', (e) => {
-  const target = e.target.closest('button, a, .app-card, .app-item, .dock-item, [onclick]');
+  const target = e.target.closest('button, a, .app-card, .app-item, .dock-item, .sim-option, [onclick]');
   if (target && !target.dataset.hudHovered) {
     target.dataset.hudHovered = 'true';
     playHudTone('hover');
@@ -632,7 +959,7 @@ document.addEventListener('pointerover', (e) => {
 });
 
 document.addEventListener('pointerout', (e) => {
-  const target = e.target.closest('button, a, .app-card, .app-item, .dock-item, [onclick]');
+  const target = e.target.closest('button, a, .app-card, .app-item, .dock-item, .sim-option, [onclick]');
   if (target) {
     delete target.dataset.hudHovered;
   }
@@ -640,16 +967,1021 @@ document.addEventListener('pointerout', (e) => {
 
 document.addEventListener('pointerdown', (e) => {
   unlockJarvisAudio();
-  const target = e.target.closest('button, a, .app-card, .app-item, .dock-item, [onclick]');
+  const target = e.target.closest('button, a, .app-card, .app-item, .dock-item, .sim-option, [onclick]');
   if (target) {
     playHudTone('click');
   }
 });
 
-// Speech Synthesis + User-Gesture Unlocked British Voice + Cloudflare Worker Relay
+// ============================================================
+// 1. DRAGGABLE FLOATING HOLOGRAPHIC CARDS (.jarvis-card)
+// ============================================================
+const hudStage = document.getElementById("jarvis-hud-stage");
+let topCardZ = 2010;
+let cardSpawnCount = 0;
+
+function bringCardToFront(card) {
+  hudStage.querySelectorAll(".jarvis-card.is-front").forEach(c => c.classList.remove("is-front"));
+  card.classList.add("is-front");
+
+  topCardZ += 1;
+  if (topCardZ > 8000) {
+    const cards = Array.from(hudStage.querySelectorAll(".jarvis-card"));
+    cards.sort((a, b) => (parseInt(a.style.zIndex || 2000, 10) - parseInt(b.style.zIndex || 2000, 10)));
+    cards.forEach((c, idx) => { c.style.zIndex = String(2005 + idx); });
+    topCardZ = 2005 + cards.length + 1;
+  }
+  card.style.zIndex = String(topCardZ);
+}
+
+function wrapWidgetDocument(rawHtml) {
+  const trimmed = (rawHtml || "").trim();
+  if (/<!doctype|<html[\s>]/i.test(trimmed)) {
+    return trimmed;
+  }
+  return [
+    "<!DOCTYPE html>",
+    "<html><head><meta charset='UTF-8'>",
+    "<style>",
+    "* { box-sizing: border-box; }",
+    "html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #040d18; color: #9beeff; font-family: 'Courier New', monospace; overflow: auto; }",
+    "::-webkit-scrollbar { width: 6px; height: 6px; }",
+    "::-webkit-scrollbar-thumb { background: rgba(0, 243, 255, 0.4); border-radius: 3px; }",
+    "</style></head><body>",
+    trimmed,
+    "</body></html>"
+  ].join("\n");
+}
+
+function spawnWidgetCard(title, widgetHtml, options = {}) {
+  const card = document.createElement("div");
+  card.className = "jarvis-card" + (options.alert ? " alert-card" : "");
+
+  const vw = window.innerWidth || 1000;
+  const vh = window.innerHeight || 700;
+  const width = Math.min(options.width || 430, Math.max(280, vw - 40));
+  const height = Math.min(options.height || 340, Math.max(190, vh - 170));
+
+  const offset = (cardSpawnCount % 6) * 28;
+  cardSpawnCount += 1;
+
+  const startLeft = Math.max(16, Math.min(vw - width - 16, Math.round((vw - width) / 2 - 40 + offset)));
+  const startTop = Math.max(60, Math.min(vh - height - 130, Math.round(80 + offset)));
+
+  card.style.width = width + "px";
+  card.style.height = height + "px";
+  card.style.left = startLeft + "px";
+  card.style.top = startTop + "px";
+
+  const safeTitle = (title || "Holographic Widget").replace(/[<>&"']/g, "");
+  card.innerHTML = `
+    <div class="jarvis-card-header">
+      <div class="jarvis-card-title-wrap">
+        <span class="jarvis-card-dot"></span>
+        <span class="jarvis-card-title">${safeTitle}</span>
+      </div>
+      <div class="jarvis-card-actions">
+        <button class="jarvis-card-btn pin" title="Pin / Lock Card">📌</button>
+        <button class="jarvis-card-btn min" title="Minimize">—</button>
+        <button class="jarvis-card-btn close" title="Close">✕</button>
+      </div>
+    </div>
+    <div class="jarvis-card-body">
+      <div class="jarvis-focus-shield"></div>
+    </div>
+    <div class="jarvis-card-resize" title="Resize"></div>
+  `;
+
+  const bodyEl = card.querySelector(".jarvis-card-body");
+  if (options.domNode) {
+    bodyEl.appendChild(options.domNode);
+  } else {
+    const iframe = document.createElement("iframe");
+    iframe.className = "jarvis-card-frame";
+    iframe.setAttribute("sandbox", "allow-scripts allow-forms");
+    iframe.setAttribute("referrerpolicy", "no-referrer");
+    iframe.srcdoc = wrapWidgetDocument(widgetHtml);
+    bodyEl.appendChild(iframe);
+  }
+
+  // Clicking anywhere on card (including background card iframe via focus-shield) brings it to front
+  card.addEventListener("pointerdown", () => bringCardToFront(card));
+
+  const pinBtn = card.querySelector(".jarvis-card-btn.pin");
+  const minBtn = card.querySelector(".jarvis-card-btn.min");
+  const closeBtn = card.querySelector(".jarvis-card-btn.close");
+
+  pinBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isPinned = card.classList.toggle("pinned");
+    pinBtn.classList.toggle("active", isPinned);
+    bringCardToFront(card);
+  });
+
+  minBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isMin = card.classList.toggle("minimized");
+    minBtn.textContent = isMin ? "▢" : "—";
+  });
+
+  closeBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (card.parentNode) card.parentNode.removeChild(card);
+  });
+
+  // Smooth PointerEvents Dragging (Quest controllers, hand tracking, touch & mouse)
+  const header = card.querySelector(".jarvis-card-header");
+  let dragState = null;
+
+  header.addEventListener("pointerdown", (e) => {
+    if (e.target.closest(".jarvis-card-btn")) return;
+    if (card.classList.contains("pinned")) return;
+    e.preventDefault();
+    bringCardToFront(card);
+    dragState = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origLeft: parseFloat(card.style.left) || 0,
+      origTop: parseFloat(card.style.top) || 0
+    };
+    hudStage.classList.add("is-dragging");
+    try { header.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+
+  header.addEventListener("pointermove", (e) => {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    const dx = e.clientX - dragState.startX;
+    const dy = e.clientY - dragState.startY;
+    const maxL = Math.max(0, window.innerWidth - card.offsetWidth);
+    const maxT = Math.max(0, window.innerHeight - 44);
+    card.style.left = Math.max(0, Math.min(maxL, dragState.origLeft + dx)) + "px";
+    card.style.top = Math.max(0, Math.min(maxT, dragState.origTop + dy)) + "px";
+  });
+
+  const stopDrag = (e) => {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    try { header.releasePointerCapture(e.pointerId); } catch (err) {}
+    dragState = null;
+    hudStage.classList.remove("is-dragging");
+  };
+  header.addEventListener("pointerup", stopDrag);
+  header.addEventListener("pointercancel", stopDrag);
+
+  // Smooth PointerEvents Resizing
+  const resizer = card.querySelector(".jarvis-card-resize");
+  let resizeState = null;
+
+  resizer.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    bringCardToFront(card);
+    resizeState = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origW: card.offsetWidth,
+      origH: card.offsetHeight
+    };
+    hudStage.classList.add("is-dragging");
+    try { resizer.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+
+  resizer.addEventListener("pointermove", (e) => {
+    if (!resizeState || e.pointerId !== resizeState.pointerId) return;
+    const nw = Math.max(260, Math.min(window.innerWidth - 20, resizeState.origW + (e.clientX - resizeState.startX)));
+    const nh = Math.max(160, Math.min(window.innerHeight - 80, resizeState.origH + (e.clientY - resizeState.startY)));
+    card.style.width = nw + "px";
+    card.style.height = nh + "px";
+  });
+
+  const stopResize = (e) => {
+    if (!resizeState || e.pointerId !== resizeState.pointerId) return;
+    try { resizer.releasePointerCapture(e.pointerId); } catch (err) {}
+    resizeState = null;
+    hudStage.classList.remove("is-dragging");
+  };
+  resizer.addEventListener("pointerup", stopResize);
+  resizer.addEventListener("pointercancel", stopResize);
+
+  hudStage.appendChild(card);
+  bringCardToFront(card);
+  return card;
+}
+
+// ============================================================
+// 2. BUILT-IN OFFLINE SIMULATIONS (LOAD SIM PRESETS)
+// ============================================================
+const WIDGET_CLOSE_SCRIPT = "<" + "/script>";
+
+function getBlackHoleWidgetHtml() {
+  return `<!DOCTYPE html>
+<html><head><meta charset="UTF-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Courier New', monospace; }
+  body { background: #030812; color: #9beeff; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  .canvas-wrap { position: relative; flex: 1; overflow: hidden; }
+  canvas { width: 100%; height: 100%; display: block; }
+  .telemetry {
+    position: absolute; top: 8px; left: 10px; font-size: 10px; line-height: 1.5;
+    color: #00f3ff; background: rgba(2, 10, 20, 0.72); border: 1px solid rgba(0,243,255,0.3);
+    padding: 5px 8px; border-radius: 5px; pointer-events: none;
+  }
+  .controls {
+    display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: center;
+    padding: 9px 12px; background: rgba(5, 16, 30, 0.95); border-top: 1px solid rgba(0,243,255,0.3);
+    font-size: 11px;
+  }
+  .ctrl { display: flex; flex-direction: column; gap: 3px; }
+  .ctrl label { display: flex; justify-content: space-between; color: #cdeeff; }
+  input[type=range] { accent-color: #00f3ff; width: 100%; cursor: pointer; }
+  button {
+    background: rgba(0,243,255,0.14); border: 1px solid #00f3ff; color: #00f3ff;
+    padding: 7px 10px; border-radius: 5px; cursor: pointer; font-size: 10px; font-weight: bold;
+  }
+  button:hover { background: rgba(0,243,255,0.3); color: #fff; }
+</style></head><body>
+  <div class="canvas-wrap">
+    <canvas id="c"></canvas>
+    <div class="telemetry" id="tel">SINGULARITY // ACTIVE</div>
+  </div>
+  <div class="controls">
+    <div class="ctrl">
+      <label><span>MASS</span><span id="mVal">12.0 M☉</span></label>
+      <input id="mass" type="range" min="4" max="30" step="0.5" value="12">
+    </div>
+    <div class="ctrl">
+      <label><span>SPIN (a*)</span><span id="sVal">0.85</span></label>
+      <input id="spin" type="range" min="0" max="1" step="0.02" value="0.85">
+    </div>
+    <button id="burst">⚡ FLARE</button>
+  </div>
+<script>
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const massEl = document.getElementById('mass');
+  const spinEl = document.getElementById('spin');
+  const mVal = document.getElementById('mVal');
+  const sVal = document.getElementById('sVal');
+  const tel = document.getElementById('tel');
+
+  let W = 400, H = 260;
+  function resize() {
+    W = canvas.width = canvas.clientWidth || 400;
+    H = canvas.height = canvas.clientHeight || 260;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const stars = Array.from({ length: 110 }, () => ({
+    x: Math.random(), y: Math.random(), s: Math.random() * 1.4 + 0.4, a: Math.random() * 0.7 + 0.2
+  }));
+
+  const particles = [];
+  function spawnParticle(burst) {
+    const r = burst ? (42 + Math.random() * 95) : (28 + Math.random() * 135);
+    return {
+      r,
+      angle: Math.random() * Math.PI * 2,
+      speed: (0.015 + Math.random() * 0.025),
+      size: Math.random() * 2 + 0.8,
+      yOff: (Math.random() - 0.5) * 8
+    };
+  }
+  for (let i = 0; i < 320; i++) particles.push(spawnParticle(false));
+
+  document.getElementById('burst').onclick = () => {
+    for (let i = 0; i < 70; i++) particles.push(spawnParticle(true));
+    if (particles.length > 480) particles.splice(0, particles.length - 480);
+  };
+
+  function frame() {
+    const mass = parseFloat(massEl.value);
+    const spin = parseFloat(spinEl.value);
+    mVal.textContent = mass.toFixed(1) + ' M☉';
+    sVal.textContent = spin.toFixed(2);
+
+    const rs = 12 + mass * 1.15;
+    const cx = W / 2, cy = H / 2;
+
+    tel.innerHTML =
+      'Rs: ' + (mass * 2.95).toFixed(1) + ' km<br>' +
+      'FRAME DRAG: ' + Math.round(spin * 99) + '% c<br>' +
+      'DISK TEMP: ' + Math.round(1.8 + mass * 0.25 + spin * 1.4) + ' MK';
+
+    ctx.fillStyle = 'rgba(3, 8, 18, 0.34)';
+    ctx.fillRect(0, 0, W, H);
+
+    for (const st of stars) {
+      let sx = st.x * W, sy = st.y * H;
+      const dx = sx - cx, dy = sy - cy;
+      const dist = Math.hypot(dx, dy) || 1;
+      if (dist < rs * 3.4) {
+        const push = (rs * rs * 1.4) / (dist + 6);
+        sx += (dx / dist) * push;
+        sy += (dy / dist) * push;
+      }
+      ctx.fillStyle = 'rgba(180, 240, 255, ' + st.a + ')';
+      ctx.fillRect(sx, sy, st.s, st.s);
+    }
+
+    if (spin > 0.25) {
+      const jetLen = 40 + spin * 90;
+      const gradTop = ctx.createLinearGradient(cx, cy, cx, cy - jetLen);
+      gradTop.addColorStop(0, 'rgba(0, 243, 255, ' + (spin * 0.45) + ')');
+      gradTop.addColorStop(1, 'rgba(0, 243, 255, 0)');
+      ctx.fillStyle = gradTop;
+      ctx.beginPath();
+      ctx.moveTo(cx - 4, cy - rs * 0.6);
+      ctx.lineTo(cx + 4, cy - rs * 0.6);
+      ctx.lineTo(cx + 18 * spin, cy - jetLen);
+      ctx.lineTo(cx - 18 * spin, cy - jetLen);
+      ctx.fill();
+
+      const gradBot = ctx.createLinearGradient(cx, cy, cx, cy + jetLen);
+      gradBot.addColorStop(0, 'rgba(0, 243, 255, ' + (spin * 0.45) + ')');
+      gradBot.addColorStop(1, 'rgba(0, 243, 255, 0)');
+      ctx.fillStyle = gradBot;
+      ctx.beginPath();
+      ctx.moveTo(cx - 4, cy + rs * 0.6);
+      ctx.lineTo(cx + 4, cy + rs * 0.6);
+      ctx.lineTo(cx + 18 * spin, cy + jetLen);
+      ctx.lineTo(cx - 18 * spin, cy + jetLen);
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = 'rgba(0, 243, 255, 0.35)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rs * 1.38, Math.PI, Math.PI * 2);
+    ctx.stroke();
+
+    const tilt = 0.34;
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      const angVel = (0.4 + spin * 1.8) * Math.sqrt(mass) / Math.pow(Math.max(p.r, rs), 0.72);
+      p.angle += angVel * 0.32;
+      p.r -= (0.04 + mass * 0.008);
+      if (p.r < rs * 1.06) {
+        particles[i] = spawnParticle(false);
+        particles[i].r = rs * 2.2 + Math.random() * 105;
+        continue;
+      }
+
+      const x = cx + Math.cos(p.angle) * p.r;
+      const depth = Math.sin(p.angle);
+      const y = cy + depth * p.r * tilt + p.yOff * (1 - Math.abs(depth));
+
+      if (depth < 0 && Math.hypot(x - cx, y - cy) < rs) continue;
+
+      const doppler = Math.cos(p.angle);
+      ctx.fillStyle = doppler > 0
+        ? 'rgba(120, 250, 255, ' + (0.45 + doppler * 0.5) + ')'
+        : 'rgba(255, 165, 75, ' + (0.4 + (1 + doppler) * 0.35) + ')';
+      ctx.beginPath();
+      ctx.arc(x, y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const ringGlow = ctx.createRadialGradient(cx, cy, rs * 0.85, cx, cy, rs * 1.55);
+    ringGlow.addColorStop(0, 'rgba(0,0,0,1)');
+    ringGlow.addColorStop(0.62, 'rgba(0,0,0,1)');
+    ringGlow.addColorStop(0.75, 'rgba(0, 243, 255, 0.9)');
+    ringGlow.addColorStop(1, 'rgba(0, 140, 255, 0)');
+    ctx.fillStyle = ringGlow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rs * 1.55, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(cx, cy, rs, 0, Math.PI * 2);
+    ctx.fill();
+
+    requestAnimationFrame(frame);
+  }
+  frame();
+${WIDGET_CLOSE_SCRIPT}</body></html>`;
+}
+
+function getParticleOrbWidgetHtml() {
+  return `<!DOCTYPE html>
+<html><head><meta charset="UTF-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Courier New', monospace; }
+  body { background: #030914; color: #9beeff; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  .stage { position: relative; flex: 1; }
+  canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+  .hud-tag {
+    position: absolute; top: 8px; left: 10px; font-size: 10px; color: #00f3ff;
+    background: rgba(2,10,22,0.75); border: 1px solid rgba(0,243,255,0.3);
+    padding: 4px 8px; border-radius: 4px; pointer-events: none;
+  }
+  .bar {
+    display: flex; gap: 8px; align-items: center; padding: 9px 12px;
+    background: rgba(5, 16, 30, 0.95); border-top: 1px solid rgba(0,243,255,0.3); font-size: 11px;
+  }
+  button {
+    background: rgba(0,243,255,0.14); border: 1px solid #00f3ff; color: #00f3ff;
+    padding: 6px 10px; border-radius: 5px; cursor: pointer; font-size: 10px; font-weight: bold; white-space: nowrap;
+  }
+  button.active { background: rgba(0,255,170,0.22); border-color: #00ffaa; color: #00ffaa; }
+  .slide { flex: 1; display: flex; align-items: center; gap: 6px; }
+  input[type=range] { flex: 1; accent-color: #00f3ff; }
+</style></head><body>
+  <div class="stage">
+    <canvas id="c"></canvas>
+    <div class="hud-tag" id="modeTag">MODE: HARMONIC SYNTH</div>
+  </div>
+  <div class="bar">
+    <button id="micBtn">🎙 MIC SYNC</button>
+    <button id="pulseBtn">⚡ PULSE</button>
+    <div class="slide">
+      <span>GAIN</span>
+      <input id="gain" type="range" min="0.5" max="3" step="0.1" value="1.5">
+    </div>
+  </div>
+<script>
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const modeTag = document.getElementById('modeTag');
+  const micBtn = document.getElementById('micBtn');
+  const gainEl = document.getElementById('gain');
+
+  let W = 400, H = 260;
+  function resize() {
+    W = canvas.width = canvas.clientWidth || 400;
+    H = canvas.height = canvas.clientHeight || 260;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const N = 240;
+  const pts = [];
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < N; i++) {
+    const y = 1 - (i / (N - 1)) * 2;
+    const r = Math.sqrt(1 - y * y);
+    const theta = golden * i;
+    pts.push({ x: Math.cos(theta) * r, y, z: Math.sin(theta) * r, band: i % 32 });
+  }
+
+  let analyser = null, freqData = null, micStream = null;
+  let manualPulse = 0;
+  let rotY = 0, rotX = 0.25, t = 0;
+
+  canvas.addEventListener('pointermove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    rotX = ((e.clientY - rect.top) / rect.height - 0.5) * 1.4;
+  });
+
+  document.getElementById('pulseBtn').onclick = () => { manualPulse = 1.0; };
+  canvas.addEventListener('pointerdown', () => { manualPulse = 0.85; });
+
+  micBtn.onclick = async () => {
+    if (micStream) {
+      micStream.getTracks().forEach(tr => tr.stop());
+      micStream = null; analyser = null;
+      micBtn.classList.remove('active');
+      modeTag.textContent = 'MODE: HARMONIC SYNTH';
+      return;
+    }
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const ac = new (window.AudioContext || window.webkitAudioContext)();
+      const src = ac.createMediaStreamSource(micStream);
+      analyser = ac.createAnalyser();
+      analyser.fftSize = 64;
+      freqData = new Uint8Array(analyser.frequencyBinCount);
+      src.connect(analyser);
+      micBtn.classList.add('active');
+      modeTag.textContent = 'MODE: LIVE MIC REACTIVE';
+    } catch (err) {
+      modeTag.textContent = 'MODE: HARMONIC SYNTH (MIC BLOCKED)';
+      manualPulse = 0.8;
+    }
+  };
+
+  function frame() {
+    t += 0.03;
+    manualPulse *= 0.92;
+    const gain = parseFloat(gainEl.value);
+
+    let energy = 0;
+    if (analyser && freqData) {
+      analyser.getByteFrequencyData(freqData);
+      let sum = 0;
+      for (let i = 0; i < freqData.length; i++) sum += freqData[i];
+      energy = (sum / freqData.length) / 255;
+    } else {
+      energy = 0.22 + 0.16 * Math.sin(t * 2.1) + 0.1 * Math.cos(t * 4.7);
+    }
+    energy = Math.min(1.5, energy * gain + manualPulse);
+
+    rotY += 0.012 + energy * 0.018;
+
+    ctx.fillStyle = 'rgba(3, 9, 20, 0.28)';
+    ctx.fillRect(0, 0, W, H);
+
+    const cx = W / 2, cy = H / 2;
+    const baseR = Math.min(W, H) * 0.29;
+    const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+    const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+
+    const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, baseR * (0.9 + energy * 0.4));
+    g.addColorStop(0, 'rgba(220, 255, 255, ' + (0.45 + energy * 0.35) + ')');
+    g.addColorStop(0.4, 'rgba(0, 243, 255, 0.22)');
+    g.addColorStop(1, 'rgba(0, 120, 255, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, baseR * 1.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(0, 243, 255, 0.35)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, baseR * (1.28 + energy * 0.15), baseR * 0.38, Math.sin(t * 0.4) * 0.4, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const projected = [];
+    for (const p of pts) {
+      const bandBoost = (analyser && freqData)
+        ? (freqData[p.band] / 255) * 0.45 * gain
+        : (Math.sin(t * 3.5 + p.band * 0.6) * 0.5 + 0.5) * 0.24 * gain;
+      const rad = baseR * (1 + bandBoost + manualPulse * 0.35);
+
+      const x1 = p.x * cosY - p.z * sinY;
+      const z1 = p.x * sinY + p.z * cosY;
+      const y2 = p.y * cosX - z1 * sinX;
+      const z2 = p.y * sinX + z1 * cosX;
+
+      const scale = 2.6 / (3.2 - z2);
+      projected.push({
+        sx: cx + x1 * rad * scale,
+        sy: cy + y2 * rad * scale,
+        z: z2,
+        scale,
+        boost: bandBoost
+      });
+    }
+
+    projected.sort((a, b) => a.z - b.z);
+
+    for (const pt of projected) {
+      const alpha = Math.max(0.18, Math.min(1, (pt.z + 1.2) * 0.48));
+      const size = Math.max(1.2, pt.scale * (1.8 + pt.boost * 3));
+      ctx.fillStyle = pt.boost > 0.28
+        ? 'rgba(200, 255, 255, ' + alpha + ')'
+        : 'rgba(0, 243, 255, ' + alpha + ')';
+      ctx.beginPath();
+      ctx.arc(pt.sx, pt.sy, size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    requestAnimationFrame(frame);
+  }
+  frame();
+${WIDGET_CLOSE_SCRIPT}</body></html>`;
+}
+
+function getTimerWidgetHtml() {
+  return `<!DOCTYPE html>
+<html><head><meta charset="UTF-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Courier New', monospace; }
+  body { background: #040d18; color: #9beeff; padding: 12px; display: flex; flex-direction: column; gap: 10px; height: 100vh; overflow: auto; }
+  .row { display: flex; gap: 8px; align-items: center; justify-content: center; }
+  .ring-wrap { position: relative; width: 126px; height: 126px; margin: 0 auto; display: flex; align-items: center; justify-content: center; }
+  svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+  .time-readout { font-size: 24px; font-weight: bold; color: #fff; text-shadow: 0 0 10px #00f3ff; }
+  button {
+    background: rgba(0,243,255,0.12); border: 1px solid #00f3ff; color: #9beeff;
+    padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 11px;
+  }
+  button:hover { background: rgba(0,243,255,0.28); color: #fff; }
+  input {
+    background: rgba(0,30,55,0.9); border: 1px solid rgba(0,243,255,0.5);
+    color: #fff; padding: 6px 8px; border-radius: 5px; font-size: 12px; outline: none;
+  }
+  .section { border-top: 1px solid rgba(0,243,255,0.22); padding-top: 8px; }
+  .rem-title { font-size: 11px; letter-spacing: 1px; color: #00f3ff; margin-bottom: 6px; }
+  .list { display: flex; flex-direction: column; gap: 5px; max-height: 95px; overflow-y: auto; }
+  .item {
+    display: flex; justify-content: space-between; align-items: center; font-size: 11px;
+    background: rgba(0,243,255,0.07); border: 1px solid rgba(0,243,255,0.2); padding: 4px 8px; border-radius: 4px;
+  }
+</style></head><body>
+  <div class="ring-wrap">
+    <svg width="126" height="126">
+      <circle cx="63" cy="63" r="54" stroke="rgba(0,243,255,0.16)" stroke-width="6" fill="none"/>
+      <circle id="prog" cx="63" cy="63" r="54" stroke="#00f3ff" stroke-width="6" fill="none"
+        stroke-dasharray="339.29" stroke-dashoffset="0" stroke-linecap="round"/>
+    </svg>
+    <div class="time-readout" id="display">05:00</div>
+  </div>
+  <div class="row">
+    <button onclick="setMins(1)">1m</button>
+    <button onclick="setMins(5)">5m</button>
+    <button onclick="setMins(10)">10m</button>
+    <button onclick="setMins(25)">25m</button>
+  </div>
+  <div class="row">
+    <button id="toggleBtn" onclick="toggleTimer()">▶ START</button>
+    <button onclick="resetTimer()">↺ RESET</button>
+  </div>
+
+  <div class="section">
+    <div class="rem-title">QUICK SCHEDULED REMINDER (24H)</div>
+    <div class="row" style="justify-content:stretch;">
+      <input id="remTime" type="time" style="width:105px;" value="12:00">
+      <input id="remTask" type="text" placeholder="Reminder task..." style="flex:1;">
+      <button onclick="addRem()">+ ADD</button>
+    </div>
+    <div class="list" id="remList" style="margin-top:6px;"></div>
+  </div>
+<script>
+  let totalSec = 300, remainSec = 300, timerId = null;
+  const CIRC = 339.29;
+  const disp = document.getElementById('display');
+  const prog = document.getElementById('prog');
+  const toggleBtn = document.getElementById('toggleBtn');
+
+  function renderTimer() {
+    const m = String(Math.floor(remainSec / 60)).padStart(2, '0');
+    const s = String(remainSec % 60).padStart(2, '0');
+    disp.textContent = m + ':' + s;
+    const ratio = totalSec > 0 ? remainSec / totalSec : 0;
+    prog.style.strokeDashoffset = String(CIRC * (1 - ratio));
+  }
+
+  function beepDone() {
+    try {
+      const ac = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(980, ac.currentTime);
+      o.frequency.setValueAtTime(1480, ac.currentTime + 0.15);
+      g.gain.setValueAtTime(0.2, ac.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.5);
+      o.connect(g); g.connect(ac.destination);
+      o.start(); o.stop(ac.currentTime + 0.52);
+    } catch (e) {}
+  }
+
+  function setMins(m) {
+    clearInterval(timerId); timerId = null;
+    toggleBtn.textContent = '▶ START';
+    totalSec = m * 60; remainSec = totalSec;
+    renderTimer();
+  }
+
+  function resetTimer() {
+    clearInterval(timerId); timerId = null;
+    toggleBtn.textContent = '▶ START';
+    remainSec = totalSec;
+    renderTimer();
+  }
+
+  function toggleTimer() {
+    if (timerId) {
+      clearInterval(timerId); timerId = null;
+      toggleBtn.textContent = '▶ START';
+      return;
+    }
+    if (remainSec <= 0) remainSec = totalSec;
+    toggleBtn.textContent = '❚❚ PAUSE';
+    timerId = setInterval(() => {
+      remainSec = Math.max(0, remainSec - 1);
+      renderTimer();
+      if (remainSec === 0) {
+        clearInterval(timerId); timerId = null;
+        toggleBtn.textContent = '▶ START';
+        beepDone();
+        disp.textContent = 'DONE!';
+      }
+    }, 1000);
+  }
+
+  function addRem() {
+    const t = document.getElementById('remTime').value.trim();
+    const task = document.getElementById('remTask').value.trim();
+    if (!t || !task) return;
+    document.getElementById('remTask').value = '';
+    const list = document.getElementById('remList');
+    const div = document.createElement('div');
+    div.className = 'item';
+    div.textContent = t + ' — ' + task;
+    list.appendChild(div);
+    try {
+      window.parent.postMessage({ type: 'JARVIS_ADD_REMINDER', time: t, task }, '*');
+    } catch (e) {}
+  }
+  renderTimer();
+${WIDGET_CLOSE_SCRIPT}</body></html>`;
+}
+
+function launchBuiltInSim(kind) {
+  toggleSimMenu(false);
+  if (kind === "blackhole") {
+    spawnWidgetCard("BLACK HOLE // GRAVITY SIM", getBlackHoleWidgetHtml(), { width: 450, height: 355 });
+    speakJarvisText("Black hole gravity simulation online, Sir.");
+  } else if (kind === "orb") {
+    spawnWidgetCard("3D PARTICLE CORE // AUDIO ORB", getParticleOrbWidgetHtml(), { width: 440, height: 345 });
+    speakJarvisText("Holographic particle core initialized, Sir.");
+  } else if (kind === "timer") {
+    spawnWidgetCard("HOLOGRAPHIC TIMER & REMINDERS", getTimerWidgetHtml(), { width: 380, height: 375 });
+    speakJarvisText("Countdown timer and reminder module ready, Sir.");
+  }
+}
+
+// ============================================================
+// 3. PERSISTENT MEMORY & REMINDERS (localStorage)
+// ============================================================
+const MEM_KEY = "jarvis_memory_facts";
+const REM_KEY = "jarvis_reminders";
+
+function loadMemoryFacts() {
+  try {
+    const raw = localStorage.getItem(MEM_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) { return []; }
+}
+
+function saveMemoryFact(fact) {
+  const clean = (fact || "").trim();
+  if (!clean) return;
+  const facts = loadMemoryFacts();
+  if (!facts.some(f => f.toLowerCase() === clean.toLowerCase())) {
+    facts.push(clean);
+    while (facts.length > 30) facts.shift();
+    try { localStorage.setItem(MEM_KEY, JSON.stringify(facts)); } catch (e) {}
+  }
+}
+
+function loadReminders() {
+  try {
+    const raw = localStorage.getItem(REM_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) { return []; }
+}
+
+function saveRemindersList(list) {
+  try { localStorage.setItem(REM_KEY, JSON.stringify(list)); } catch (e) {}
+}
+
+function normalizeTime24(rawTime) {
+  const m = (rawTime || "").trim().match(/^(\d{1,2}):(\d{2})(?:\s*(am|pm))?$/i);
+  if (!m) return null;
+  let hh = parseInt(m[1], 10);
+  const mm = parseInt(m[2], 10);
+  const ampm = m[3] ? m[3].toLowerCase() : null;
+  if (ampm === "pm" && hh < 12) hh += 12;
+  if (ampm === "am" && hh === 12) hh = 0;
+  if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+  return String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
+}
+
+function addReminder(rawTime, task) {
+  const norm = normalizeTime24(rawTime);
+  const cleanTask = (task || "").trim();
+  if (!norm || !cleanTask) return false;
+  const list = loadReminders();
+  list.push({
+    id: Date.now() + Math.random(),
+    time: norm,
+    task: cleanTask,
+    triggeredDate: null
+  });
+  saveRemindersList(list);
+  return true;
+}
+
+window.addEventListener("message", (event) => {
+  const data = event.data;
+  if (!data || typeof data !== "object") return;
+  if (data.type === "JARVIS_ADD_REMINDER") {
+    const ok = addReminder(data.time, data.task);
+    if (ok) {
+      document.getElementById("jarvis-log").innerText = `J.A.R.V.I.S.: Reminder saved for ${data.time} — ${data.task}`;
+    }
+  }
+});
+
+function triggerReminderAlert(rem) {
+  playHudTone("alert");
+  const alertMsg = `Reminder, Sir: ${rem.task}`;
+  document.getElementById("jarvis-log").innerText = "⏰ " + alertMsg;
+  document.getElementById("status").textContent = "⏰ " + rem.task;
+  speakJarvisText(alertMsg);
+
+  const wrap = document.createElement("div");
+  wrap.style.cssText = "padding:16px;display:flex;flex-direction:column;justify-content:space-between;height:100%;gap:12px;color:#ffe6a3;";
+  wrap.innerHTML = `
+    <div>
+      <div style="font-size:11px;letter-spacing:2px;color:#ffb800;">SCHEDULED ALERT // ${rem.time}</div>
+      <div style="font-size:17px;font-weight:bold;color:#fff;margin-top:8px;line-height:1.4;"></div>
+    </div>
+    <div style="display:flex;gap:10px;">
+      <button id="rem-snooze" style="flex:1;padding:9px;background:rgba(255,184,0,0.2);border:1px solid #ffb800;color:#ffb800;border-radius:6px;cursor:pointer;font-weight:bold;">SNOOZE 5M</button>
+      <button id="rem-dismiss" style="flex:1;padding:9px;background:rgba(0,243,255,0.18);border:1px solid #00f3ff;color:#00f3ff;border-radius:6px;cursor:pointer;font-weight:bold;">DISMISS</button>
+    </div>
+  `;
+  wrap.querySelector("div > div:nth-child(2)").textContent = rem.task;
+
+  const alertCard = spawnWidgetCard("⏰ REMINDER ALERT", "", {
+    width: 360,
+    height: 205,
+    alert: true,
+    domNode: wrap
+  });
+
+  wrap.querySelector("#rem-dismiss").onclick = () => {
+    if (alertCard.parentNode) alertCard.parentNode.removeChild(alertCard);
+  };
+  wrap.querySelector("#rem-snooze").onclick = () => {
+    const d = new Date(Date.now() + 5 * 60000);
+    const nextHHMM = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    addReminder(nextHHMM, rem.task);
+    if (alertCard.parentNode) alertCard.parentNode.removeChild(alertCard);
+    document.getElementById("jarvis-log").innerText = `J.A.R.V.I.S.: Snoozed until ${nextHHMM}, Sir.`;
+  };
+}
+
+setInterval(() => {
+  const now = new Date();
+  const hhmm = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+  const today = now.toISOString().slice(0, 10);
+  const list = loadReminders();
+  let changed = false;
+
+  for (const rem of list) {
+    if (rem.time === hhmm && rem.triggeredDate !== today) {
+      rem.triggeredDate = today;
+      changed = true;
+      triggerReminderAlert(rem);
+    }
+  }
+  if (changed) saveRemindersList(list);
+}, 5000);
+
+function openMemoryCard() {
+  const container = document.createElement("div");
+  container.style.cssText = "padding:12px;height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:10px;font-size:12px;";
+
+  function renderMemUI() {
+    const facts = loadMemoryFacts();
+    const rems = loadReminders();
+    container.innerHTML = "";
+
+    const h1 = document.createElement("div");
+    h1.style.cssText = "color:#00f3ff;font-weight:bold;letter-spacing:1px;";
+    h1.textContent = `SAVED FACTS (${facts.length})`;
+    container.appendChild(h1);
+
+    if (facts.length === 0) {
+      const empty = document.createElement("div");
+      empty.style.opacity = "0.6";
+      empty.textContent = "No saved facts yet. Tell J.A.R.V.I.S. to remember something!";
+      container.appendChild(empty);
+    } else {
+      facts.forEach((f, idx) => {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;background:rgba(0,243,255,0.08);border:1px solid rgba(0,243,255,0.22);padding:5px 8px;border-radius:4px;";
+        const span = document.createElement("span");
+        span.textContent = f;
+        const del = document.createElement("button");
+        del.textContent = "✕";
+        del.style.cssText = "background:none;border:none;color:#ff6b81;cursor:pointer;";
+        del.onclick = () => {
+          const updated = loadMemoryFacts();
+          updated.splice(idx, 1);
+          try { localStorage.setItem(MEM_KEY, JSON.stringify(updated)); } catch (e) {}
+          renderMemUI();
+        };
+        row.appendChild(span);
+        row.appendChild(del);
+        container.appendChild(row);
+      });
+    }
+
+    const h2 = document.createElement("div");
+    h2.style.cssText = "color:#00ffaa;font-weight:bold;letter-spacing:1px;margin-top:6px;";
+    h2.textContent = `SCHEDULED REMINDERS (${rems.length})`;
+    container.appendChild(h2);
+
+    if (rems.length === 0) {
+      const emptyR = document.createElement("div");
+      emptyR.style.opacity = "0.6";
+      emptyR.textContent = "No reminders scheduled.";
+      container.appendChild(emptyR);
+    } else {
+      rems.forEach((r, idx) => {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;background:rgba(0,255,170,0.08);border:1px solid rgba(0,255,170,0.25);padding:5px 8px;border-radius:4px;";
+        const span = document.createElement("span");
+        span.textContent = `${r.time} — ${r.task}`;
+        const del = document.createElement("button");
+        del.textContent = "✕";
+        del.style.cssText = "background:none;border:none;color:#ff6b81;cursor:pointer;";
+        del.onclick = () => {
+          const updated = loadReminders();
+          updated.splice(idx, 1);
+          saveRemindersList(updated);
+          renderMemUI();
+        };
+        row.appendChild(span);
+        row.appendChild(del);
+        container.appendChild(row);
+      });
+    }
+  }
+
+  renderMemUI();
+  spawnWidgetCard("🧠 MEMORY & REMINDERS", "", { width: 400, height: 320, domNode: container });
+}
+
+// ============================================================
+// 4. SPEECH PLAYBACK + LIVE AI <widget> PARSER + SYSTEM PROMPT
+// ============================================================
+const JARVIS_BASE_SYSTEM_PROMPT = [
+  "You are J.A.R.V.I.S., Tony Stark's AI assistant running inside a Meta Quest VR HUD launcher.",
+  "Address the user as Sir. Keep spoken replies calm, witty, helpful, and concise (1-2 short spoken sentences, no markdown).",
+  "",
+  "INTERACTIVE HOLOGRAPHIC WIDGETS:",
+  "Whenever the user asks for a simulation, 3D/2D visual, chart, graph, calculator, quiz, timer, dashboard, or interactive tool (e.g. 'simulate a black hole', 'show a glowing energy orb', 'make a workout timer', 'chart my weekly hours'):",
+  "1. Give a brief 1-sentence spoken confirmation.",
+  "2. Output a complete, self-contained HTML + CSS + JavaScript widget inside <widget title=\"Widget Name\">...</widget> tags.",
+  "3. Make the widget visually match the dark cyan holographic UI (#040d18 background, #00f3ff cyan neon accents, responsive 100% width/height, pure HTML/CSS/Canvas/SVG/JS with zero external CDN dependencies).",
+  "",
+  "PERSISTENT MEMORY & REMINDERS:",
+  "- If the user asks you to set a reminder or alert for a specific time, output [REMIND: HH:MM | Task] using 24-hour HH:MM format (e.g. [REMIND: 14:30 | Stretch and hydrate]).",
+  "- If the user shares personal info, preferences, or asks you to remember something, output [MEMORY: concise fact] (e.g. [MEMORY: User's name is Miles])."
+].join("\n");
+
+function buildFullSystemPrompt() {
+  const facts = loadMemoryFacts();
+  const rems = loadReminders();
+  const nowStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  let extra = `\n\nCURRENT LOCAL TIME (24H): ${nowStr}`;
+  if (facts.length > 0) {
+    extra += `\nKNOWN USER MEMORY FACTS:\n- ${facts.join("\n- ")}`;
+  }
+  if (rems.length > 0) {
+    extra += `\nACTIVE SCHEDULED REMINDERS:\n- ${rems.map(r => r.time + " | " + r.task).join("\n- ")}`;
+  }
+  return JARVIS_BASE_SYSTEM_PROMPT + extra;
+}
+
+function parseJarvisResponse(rawReply) {
+  let working = (rawReply || "").trim();
+
+  // Strip markdown code fences wrapping <widget> tags
+  working = working.replace(/```(?:html|xml)?\s*(<widget[\s\S]*?<\/widget>)\s*```/gi, "$1");
+
+  // 1. Extract & spawn all complete <widget ...>...</widget> blocks
+  const widgetRegex = /<widget(?:\s+[^>]*?title\s*=\s*(?:"([^"]*)"|'([^']*)'))?[^>]*>([\s\S]*?)<\/widget>/gi;
+  let match;
+  let widgetCount = 0;
+  while ((match = widgetRegex.exec(working)) !== null) {
+    const title = (match[1] || match[2] || "Holographic Module").trim();
+    const code = (match[3] || "").trim();
+    if (code) {
+      spawnWidgetCard(title, code);
+      widgetCount += 1;
+    }
+  }
+  working = working.replace(widgetRegex, " ");
+
+  // Strip any truncated/unclosed <widget> block so raw HTML never leaks into chat text
+  working = working.replace(/<widget[\s\S]*$/i, " ");
+
+  // 2. Extract [REMIND: HH:MM | Task]
+  const remindRegex = /\[REMIND:\s*([^|\]]+?)\s*\|\s*([^\]]+?)\]/gi;
+  while ((match = remindRegex.exec(working)) !== null) {
+    addReminder(match[1], match[2]);
+  }
+  working = working.replace(remindRegex, " ");
+
+  // 3. Extract [MEMORY: fact]
+  const memoryRegex = /\[MEMORY:\s*([^\]]+?)\]/gi;
+  while ((match = memoryRegex.exec(working)) !== null) {
+    saveMemoryFact(match[1]);
+  }
+  working = working.replace(memoryRegex, " ");
+
+  const cleanText = working.replace(/\s+/g, " ").trim();
+  return {
+    cleanText: cleanText || (widgetCount > 0 ? "Holographic module deployed, Sir." : ""),
+    widgetCount
+  };
+}
+
 const chatHistory = [];
 const jarvisAudio = new Audio();
 let audioUnlocked = false;
+let currentBlobUrl = null;
 
 function unlockJarvisAudio() {
   if (audioUnlocked) return;
@@ -662,56 +1994,62 @@ function unlockJarvisAudio() {
   } catch (e) {}
 }
 
-function fallbackSpeak(text) {
-  if (window.QuestBridge && window.QuestBridge.speak) {
-    window.QuestBridge.speak(text);
-    return;
+function playAudioPayload(audioBase64, audioMime) {
+  if (!audioBase64) return false;
+
+  if (window.QuestBridge && window.QuestBridge.playAudioBase64) {
+    const ext = (audioMime || "").includes("mpeg") ? "mp3" : "wav";
+    window.QuestBridge.playAudioBase64(audioBase64, ext);
+    return true;
   }
-  if ("speechSynthesis" in window) {
+
+  try {
+    const bin = atob(audioBase64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const blob = new Blob([bytes], { type: audioMime || "audio/wav" });
+    if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
+    currentBlobUrl = URL.createObjectURL(blob);
+    jarvisAudio.pause();
+    jarvisAudio.src = currentBlobUrl;
+    jarvisAudio.load();
+    jarvisAudio.play().catch(() => {});
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+async function speakJarvisText(text) {
+  const clean = (text || "").trim();
+  if (!clean) return;
+  try {
+    const res = await fetch(JARVIS_PROXY_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ttsOnly: clean })
+    });
+    const data = await res.json();
+    if (data && data.audioBase64) {
+      playAudioPayload(data.audioBase64, data.audioMime);
+      return;
+    }
+  } catch (e) {}
+
+  if (window.QuestBridge && window.QuestBridge.speak) {
+    window.QuestBridge.speak(clean);
+  } else if ("speechSynthesis" in window) {
     try {
       window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
+      const utter = new SpeechSynthesisUtterance(clean);
       utter.rate = 1.02;
       utter.pitch = 0.92;
-      const voices = window.speechSynthesis.getVoices();
-      const gbVoice = voices.find(v => v.lang && v.lang.startsWith("en-GB"));
-      if (gbVoice) utter.voice = gbVoice;
       window.speechSynthesis.speak(utter);
     } catch (e) {}
   }
 }
 
-function speakJarvis(text) {
-  const clean = (text || "")
-    .replace(/[*_`#>-]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 260);
-  if (!clean) return;
-
-  const ttsUrl = "https://api.streamelements." + "com/kappa/v2/speech?voice=Brian&text=" + encodeURIComponent(clean);
-  let fellBack = false;
-  const doFallback = () => {
-    if (fellBack) return;
-    fellBack = true;
-    fallbackSpeak(clean);
-  };
-
-  try {
-    jarvisAudio.pause();
-    jarvisAudio.onerror = doFallback;
-    jarvisAudio.src = ttsUrl;
-    jarvisAudio.load();
-    const playPromise = jarvisAudio.play();
-    if (playPromise && playPromise.catch) {
-      playPromise.catch(doFallback);
-    }
-  } catch (e) {
-    doFallback();
-  }
-}
-
-async function askJarvis(userCommand, displayText) {
+async function askJarvis(userCommand) {
   const log = document.getElementById("jarvis-log");
 
   chatHistory.push({ role: "user", parts: [{ text: userCommand }] });
@@ -719,30 +2057,50 @@ async function askJarvis(userCommand, displayText) {
     chatHistory.shift();
   }
 
+  const systemPrompt = buildFullSystemPrompt();
+
+  const outboundContents = chatHistory.map((turn, idx) => {
+    if (idx === 0 && turn.role === "user") {
+      return {
+        role: "user",
+        parts: [{ text: `[HUD INSTRUCTIONS & MEMORY]\n${systemPrompt}\n\n[USER REQUEST]\n${turn.parts[0].text}` }]
+      };
+    }
+    return turn;
+  });
+
   try {
     const response = await fetch(JARVIS_PROXY_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contents: chatHistory })
+      body: JSON.stringify({
+        systemInstruction: systemPrompt,
+        maxOutputTokens: 4096,
+        contents: outboundContents
+      })
     });
 
     const data = await response.json();
 
     if (data && data.reply) {
-      chatHistory.push({ role: "model", parts: [{ text: data.reply }] });
-      speakJarvis(data.reply);
-      return data.reply;
+      const parsed = parseJarvisResponse(data.reply);
+      chatHistory.push({ role: "model", parts: [{ text: parsed.cleanText }] });
+
+      const hadTags = data.reply !== parsed.cleanText;
+      if (!hadTags && data.audioBase64) {
+        playAudioPayload(data.audioBase64, data.audioMime);
+      } else {
+        speakJarvisText(parsed.cleanText);
+      }
+      return parsed.cleanText;
     }
 
     chatHistory.pop();
-    const errMsg = "API Error: " + (data && data.error ? data.error : "Unexpected response, Sir.");
-    log.innerText = errMsg;
-    speakJarvis("Apologies, Sir. I encountered a server error.");
+    log.innerText = "API Error: " + (data && data.error ? data.error : "Unexpected response, Sir.");
     return null;
   } catch (error) {
     chatHistory.pop();
     log.innerText = "Network Error: " + error.message;
-    speakJarvis("Apologies, Sir. Network connection failed.");
     return null;
   }
 }
@@ -766,11 +2124,15 @@ document.getElementById("jarvis-send-btn").addEventListener("click", sendCommand
 document.getElementById("jarvis-input").addEventListener("keydown", function(e) {
   if (e.key === "Enter") sendCommand();
 });
-document.getElementById("jarvis-test-voice").addEventListener("click", () => {
+document.getElementById("jarvis-mem-btn").addEventListener("click", openMemoryCard);
+document.getElementById("jarvis-test-voice").addEventListener("click", async () => {
   unlockJarvisAudio();
-  const msg = "All systems online and ready, Sir.";
-  document.getElementById("jarvis-log").innerText = "J.A.R.V.I.S.: " + msg;
-  speakJarvis(msg);
+  const log = document.getElementById("jarvis-log");
+  log.innerText = "Testing Gemini voice, Sir...";
+  await speakJarvisText("All systems online and ready, Sir.");
+  if (log.innerText === "Testing Gemini voice, Sir...") {
+    log.innerText = "J.A.R.V.I.S.: All systems online and ready, Sir.";
+  }
 });
 </script>
 
