@@ -96,8 +96,9 @@
     font-size: 12px;
     color: #5cc8ff;
     margin-top: 8px;
-    max-width: 205px;
+    max-width: 220px;
     padding: 0 10px;
+    line-height: 1.4;
   }
 
   .controls {
@@ -639,7 +640,7 @@
   }, 3000);
   setTimeout(function() {
     var s = document.getElementById('boot-status');
-    if (s) s.textContent = "LOADING VOSK VOICE MATRIX...";
+    if (s) s.textContent = "LOADING NEURAL MATRIX...";
   }, 6500);
   setTimeout(function() {
     var s = document.getElementById('boot-status');
@@ -820,7 +821,7 @@ window.onJarvisWake = async function() {
 
   await Promise.race([
     speakJarvisText("Yes, sir?"),
-    new Promise(resolve => setTimeout(resolve, 1600))
+    new Promise(resolve => setTimeout(resolve, 1500))
   ]);
   startVoice();
 };
@@ -828,7 +829,6 @@ window.onJarvisWake = async function() {
 function startVoice() {
   unlockJarvisAudio();
   if (window.QuestBridge && window.QuestBridge.listenVoice) {
-    document.getElementById("status").textContent = "Listening... speak clearly now";
     window.QuestBridge.listenVoice();
     return;
   }
@@ -856,8 +856,65 @@ function startVoice() {
 }
 
 function compactStr(s) {
-  return s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return (s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
+
+function launchAppByName(rawTarget) {
+  const target = (rawTarget || "").trim();
+  const targetCompact = compactStr(target);
+  if (!targetCompact) return false;
+
+  const dockMatch = DOCK_APPS.find(a => {
+    const dCompact = compactStr(a.name);
+    return targetCompact.includes(dCompact) || dCompact.includes(targetCompact);
+  });
+  if (dockMatch) {
+    speakJarvisText(`Opening ${dockMatch.name}, Sir.`);
+    if (dockMatch.url) { window.open(dockMatch.url, "_blank"); return true; }
+    if (dockMatch.pkg) { launchPkg(dockMatch.pkg, dockMatch.name); return true; }
+  }
+
+  const words = target.split(/\s+/).filter(w => w.length > 2);
+  const appMatch = installedApps.find(a => {
+    const appCompact = compactStr(a.name);
+    const appLower = a.name.toLowerCase();
+    return appCompact.includes(targetCompact) ||
+           targetCompact.includes(appCompact) ||
+           words.some(w => appLower.includes(w));
+  });
+
+  if (appMatch) {
+    speakJarvisText(`Launching ${appMatch.name}, Sir.`);
+    launchPkg(appMatch.pkg, appMatch.name);
+    return true;
+  }
+  return false;
+}
+
+// 🎙 AI Hearing: Receives boosted WAV audio from MainActivity and sends directly to Gemini!
+window.handleVoiceAudio = async function(wavBase64) {
+  const statusEl = document.getElementById("status");
+  const log = document.getElementById("jarvis-log");
+
+  if (!wavBase64) {
+    statusEl.textContent = "Listening timed out";
+    resumeBackgroundWake();
+    return;
+  }
+
+  statusEl.textContent = "Transmitting audio to Gemini...";
+  log.innerText = "Analyzing audio via neural matrix, Sir...";
+
+  try {
+    const reply = await askJarvisAudio(wavBase64);
+    if (reply) {
+      log.innerText = "J.A.R.V.I.S.: " + reply;
+      statusEl.textContent = reply;
+    }
+  } finally {
+    resumeBackgroundWake();
+  }
+};
 
 async function handleVoiceCommand(spokenRaw) {
   try {
@@ -881,36 +938,13 @@ async function handleVoiceCommand(spokenRaw) {
 
     const isLaunchIntent = /^(open|launch|start|run)\s+/i.test(cleaned);
     const target = cleaned.replace(/^(open|launch|start|run)\s+/i, "").trim();
-    const targetCompact = compactStr(target);
 
-    if (isLaunchIntent && targetCompact) {
-      const dockMatch = DOCK_APPS.find(a => {
-        const dCompact = compactStr(a.name);
-        return targetCompact.includes(dCompact) || dCompact.includes(targetCompact);
-      });
-      if (dockMatch) {
-        speakJarvisText(`Opening ${dockMatch.name}, Sir.`);
-        if (dockMatch.url) return window.open(dockMatch.url, "_blank");
-        if (dockMatch.pkg) return launchPkg(dockMatch.pkg, dockMatch.name);
-      }
-
-      const words = target.split(/\s+/).filter(w => w.length > 2);
-      const appMatch = installedApps.find(a => {
-        const appCompact = compactStr(a.name);
-        const appLower = a.name.toLowerCase();
-        return appCompact.includes(targetCompact) ||
-               targetCompact.includes(appCompact) ||
-               words.some(w => appLower.includes(w));
-      });
-
-      if (appMatch) {
-        speakJarvisText(`Launching ${appMatch.name}, Sir.`);
-        return launchPkg(appMatch.pkg, appMatch.name);
-      }
+    if (isLaunchIntent && target) {
+      if (launchAppByName(target)) return;
     }
 
     log.innerText = `You said: "${spoken}" — Thinking, Sir...`;
-    const promptForAI = `[Voice transcript from VR headset mic; minor speech-to-text typos possible]: ${spokenRaw}`;
+    const promptForAI = `[Voice transcript from VR headset mic]: ${spokenRaw}`;
     const reply = await askJarvis(promptForAI);
     if (reply) {
       log.innerText = "J.A.R.V.I.S.: " + reply;
@@ -1919,6 +1953,9 @@ const JARVIS_BASE_SYSTEM_PROMPT = [
   "You are J.A.R.V.I.S., Tony Stark's AI assistant running inside a Meta Quest VR HUD launcher.",
   "Address the user as Sir. Keep spoken replies calm, witty, helpful, and concise (1-2 short spoken sentences, no markdown).",
   "",
+  "APP LAUNCHING VIA VOICE:",
+  "- If the user asks to open, launch, or start an installed app/tool (like YouTube, Browser, Settings, Discord, Spotify, Files, etc.), confirm politely and output [LAUNCH: app_name] (e.g. [LAUNCH: YouTube]).",
+  "",
   "INTERACTIVE HOLOGRAPHIC WIDGETS:",
   "Whenever the user asks for a simulation, 3D/2D visual, chart, graph, calculator, quiz, timer, dashboard, or interactive tool (e.g. 'simulate a black hole', 'show a glowing energy orb', 'make a workout timer', 'chart my weekly hours'):",
   "1. Give a brief 1-sentence spoken confirmation.",
@@ -1962,6 +1999,12 @@ function parseJarvisResponse(rawReply) {
   }
   working = working.replace(widgetRegex, " ");
   working = working.replace(/<widget[\s\S]*$/i, " ");
+
+  const launchRegex = /\[LAUNCH:\s*([^\]]+?)\]/gi;
+  while ((match = launchRegex.exec(working)) !== null) {
+    launchAppByName(match[1]);
+  }
+  working = working.replace(launchRegex, " ");
 
   const remindRegex = /\[REMIND:\s*([^|\]]+?)\s*\|\s*([^\]]+?)\]/gi;
   while ((match = remindRegex.exec(working)) !== null) {
@@ -2014,7 +2057,6 @@ async function playAudioPayload(audioBase64, audioMime) {
     return false;
   }
 
-  // 1) Web Audio API decodeAudioData (works reliably whenever HUD click sounds work)
   if (hudAudioCtx) {
     try {
       if (hudAudioCtx.state === "suspended") {
@@ -2035,14 +2077,12 @@ async function playAudioPayload(audioBase64, audioMime) {
     } catch (e) {}
   }
 
-  // 2) Native Android MediaPlayer fallback
   if (window.QuestBridge && window.QuestBridge.playAudioBase64) {
     const ext = (audioMime || "").includes("mpeg") ? "mp3" : "wav";
     window.QuestBridge.playAudioBase64(audioBase64, ext);
     return true;
   }
 
-  // 3) HTMLAudio Blob fallback
   try {
     const blob = new Blob([bytes], { type: audioMime || "audio/wav" });
     if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
@@ -2101,6 +2141,64 @@ async function speakJarvisText(text, isTest) {
     } catch (e) {}
   }
   return false;
+}
+
+// 🎙 Multimodal Audio Query: Sends raw boosted WAV audio to Gemini for near-perfect speech understanding!
+async function askJarvisAudio(wavBase64) {
+  const log = document.getElementById("jarvis-log");
+  const systemPrompt = buildFullSystemPrompt();
+
+  const userTurn = {
+    role: "user",
+    parts: [
+      {
+        inlineData: {
+          mimeType: "audio/wav",
+          data: wavBase64
+        }
+      },
+      {
+        text: `[HUD INSTRUCTIONS & CONTEXT]\n${systemPrompt}\n\nListen carefully to the user's spoken voice command in the audio above and respond as J.A.R.V.I.S. (if the user asks to open or launch an app, confirm and include [LAUNCH: name]).`
+      }
+    ]
+  };
+
+  const outboundContents = [...chatHistory, userTurn];
+
+  try {
+    const response = await fetch(JARVIS_PROXY_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: systemPrompt,
+        maxOutputTokens: 4096,
+        contents: outboundContents
+      })
+    });
+
+    const data = await response.json();
+
+    if (data && data.reply) {
+      chatHistory.push({ role: "user", parts: [{ text: "[Voice command spoken by user]" }] });
+      const parsed = parseJarvisResponse(data.reply);
+      chatHistory.push({ role: "model", parts: [{ text: parsed.cleanText }] });
+      while (chatHistory.length > 10) chatHistory.shift();
+
+      const hadTags = data.reply !== parsed.cleanText;
+      if (!hadTags && data.audioBase64) {
+        await playAudioPayload(data.audioBase64, data.audioMime);
+      } else {
+        await speakJarvisText(parsed.cleanText, false);
+      }
+      return parsed.cleanText;
+    }
+
+    log.innerText = "API Error: " + (data && data.error ? data.error : "Unexpected response, Sir.");
+    return null;
+  } catch (error) {
+    log.innerText = "Network Error: " + error.message;
+    return null;
+  }
 }
 
 async function askJarvis(userCommand) {
